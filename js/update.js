@@ -109,7 +109,7 @@ const Updater = (() => {
       if (Projects.dirty) await Projects.saveCurrent();
       status = 'current'; render();
       toast(got.length ? T(`Updated ${got.length} files. Restarting…`) : T('Everything was already up to date'));
-      if (got.length) setTimeout(() => location.reload(), 1200);
+      if (got.length && !window.__ojNoReload) setTimeout(() => location.reload(), 1200);
     } catch (e) {
       status = 'available'; render();
       toast(e.message === 'check' ? 'A download was damaged, nothing was changed. Try again.' : 'The update failed, nothing was changed. Try again later.');

@@ -33,6 +33,12 @@ To change one of your templates: click **Edit**, change the page, then click **S
 
 A template remembers the size it was made in. Used on another size (a story, a flyer), every element is recalculated, just like *Same design, other size*. With a shared folder, your templates are shared with your colleagues too.
 
+## Updates from GitHub
+
+The newest version of the tool lives on GitHub (`Icegerards-web/Optiek-Janssen-Campaign-tool`). The tool checks there by itself every few hours, and **☰ menu → Updates → Check for updates** checks right away. When there's a new version, Home shows a banner with **Update now**.
+
+The first time, the browser asks you to choose **the tool's own folder** (the one with `index.html` in it) and to allow editing it. After that, an update downloads only the files that changed, writes them into the folder and restarts the tool. Your campaigns, planner and templates aren't touched. If the tool folder is in OneDrive, one update reaches every computer. Needs Chrome or Edge and an internet connection.
+
 ## Language and light/dark
 
 - **☰ menu (top right) → Language**: Nederlands or English. The first time, the tool picks the language of your browser.
@@ -199,6 +205,7 @@ Good to know: a photo is never sharper than the camera made it. A phone photo is
 - **Reels** reuse the normal editor. A Reel page is an ordinary page with two extra labels: which piece it is (cover, title card, end card) and, for overlays, *transparent*. Normally every drawing starts by painting the page's background colour; on a transparent page that step is skipped, so the empty pixels stay see-through, and a PNG keeps that (a PNG stores, besides the colour of each pixel, how see-through it is). The grey squares in the editor are only the screen behind the canvas, they're not in the file.
 - **A Reel in the planner** is the same small record as a campaign, with *kind: reel*, one date and an extra *script* part. Because it's the same kind of record, it's saved, time-stamped and shared through the shared folder exactly like campaigns, and an older version of the tool simply shows it as a campaign with the Reel channel.
 - **The Reel video editor** keeps a small list of clips (file, start, end, transition, text) on the Reel cover page. To play it, the tool works out 30 times a second which clip or clips are on screen, lets the browser play those videos from the right moment, and draws their current picture on a 1080 × 1920 canvas with the transition and cards on top: a fade draws the next clip more and more opaque over the previous one, a slide draws it shifted sideways, *dip to black* fades one out and the next in. The sound of every clip and the music go through the browser's sound mixer (*Web Audio*), which also fades them. Export records the canvas and the mixed sound with the built-in recorder. The video files are stored in the browser's own database on this computer only.
+- **Updates.** The tool asks GitHub's public API for the newest version and its list of files. Git gives every file a fingerprint (a SHA-1 hash calculated from its exact content); the tool calculates the same fingerprint for each file in your tool folder and only downloads the ones that differ. Everything is downloaded and checked first, and only then written, so a broken connection never leaves a half-updated tool.
 - **Photo inbox.** The shared folder round that runs every 20 seconds also lists the files in the *Foto's* folder. Only the list is read; a photo is only opened and copied into the campaign when you click it, so a full folder doesn't slow the tool down. Which photos were used is kept in `inbox-used.json` in the shared folder.
 - **HEIC.** Apple's photo format is compressed in a way most browsers can't unpack. The tool first asks the browser to open it anyway (Safari can); if that fails it loads a converter (`js/vendor/heic2any.min.js`) that unpacks the photo on your own computer and saves it as a normal JPG. The converter is only loaded the first time you use a HEIC photo, because it's a large file.
 - **Many posts at once** copies the open page's list of objects once per photo and only swaps the photo in the biggest photo frame. The story versions use the same recalculation as *Same design, other size*.
@@ -225,6 +232,7 @@ js/inbox.js         the photo inbox (Foto's folder)
 js/heic.js          opening iPhone HEIC photos
 js/animate.js       the 6-second video export
 js/reelvideo.js     the Reel video editor
+js/update.js        updates from GitHub
 js/assets.js        built-in logo and fonts
 assets/             logo PNGs (blue + white, transparent) and the font files
 ```
