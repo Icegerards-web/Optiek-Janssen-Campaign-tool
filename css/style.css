@@ -334,7 +334,8 @@ kbd { font: inherit; font-size: 12px; background: var(--subtle); border: 1px sol
 .pl-main { flex: 1; overflow: auto; padding: 4px 22px 20px; min-width: 0; }
 .pl-side { width: 350px; background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; flex-shrink: 0; }
 .pl-sidein { overflow-y: auto; padding: 14px 18px 40px; flex: 1; }
-.pl-tabs { display: flex; gap: 4px; padding: 14px 18px 0; }
+.pl-tabs { display: flex; gap: 2px; }
+.pl-tabs.seg { margin: 14px 18px 0; padding: 3px; }
 .pl-tabs button { flex: 1; }
 .pl-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
 .pl-dow { padding: 6px 10px; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--subtle); }
@@ -423,9 +424,23 @@ kbd { font: inherit; font-size: 12px; background: var(--subtle); border: 1px sol
 .todo-add { display: flex; flex-direction: column; gap: 8px; padding: 12px; margin-bottom: 14px; border-radius: 12px; background: var(--subtle); border: 1px solid var(--line); }
 .todo-add label { display: flex; align-items: center; gap: 8px; }
 .todo-add label small { flex: none; }
-.todo-add .todo-name { flex: 1; }
-.todo-add textarea { resize: vertical; min-height: 54px; font: inherit; }
-.todo-add button { align-self: flex-end; }
+.todo-add .todo-field { flex-direction: column; align-items: stretch; gap: 3px; }
+.todo-add .todo-field small { font-weight: 600; }
+.todo-add textarea { resize: vertical; min-height: 64px; font: inherit; }
+.todo-addrow { display: flex; align-items: center; gap: 10px; }
+.todo-addrow label { flex: 1; min-width: 0; }
+.todo-addrow .todo-by { flex: 1; min-width: 0; }
+.todo-addrow button { flex: none; }
+.todo-photo-prev { display: flex; align-items: center; gap: 10px; }
+.todo-photo-prev img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+.todo-photo-prev .link { border: 0; background: none; padding: 0; color: var(--blue-text); font-size: 13px; font-weight: 600; cursor: pointer; }
+.todo-title { font-size: 14px; font-weight: 700; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
+.todo-title + .todo-text { margin-top: 2px; font-size: 13px; color: var(--text-2); }
+.todo-thumb { display: block; max-width: 100%; max-height: 160px; margin-top: 8px; border-radius: 8px; border: 1px solid var(--line); cursor: zoom-in; }
+.todo-item.done .todo-title { text-decoration: line-through; color: var(--muted); }
+.todo-item.done .todo-thumb { opacity: .55; }
+.todo-lightbox { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(10,20,35,.82); cursor: zoom-out; }
+.todo-lightbox img { max-width: 100%; max-height: 100%; border-radius: 10px; box-shadow: 0 10px 40px rgba(0,0,0,.4); }
 .todo-item { display: flex; align-items: flex-start; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
 .todo-item input[type=checkbox] { width: 18px; height: 18px; margin-top: 2px; flex: none; accent-color: var(--blue); }
 .todo-body { flex: 1; min-width: 0; }

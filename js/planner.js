@@ -536,7 +536,7 @@ const Planner = (() => {
   }
   function sidePanel() {
     const box = el('div', { class: 'pl-side' });
-    box.append(el('div', { class: 'pl-tabs seg', style: 'margin:14px 18px 0' },
+    box.append(el('div', { class: 'pl-tabs seg' },
       el('button', { class: side === 'ideas' ? 'on' : '', onclick: () => { side = 'ideas'; renderPlanner(); } }, 'Ideas'),
       el('button', { class: side === 'todo' ? 'on' : '', onclick: () => { side = 'todo'; renderPlanner(); } }, T('To-do'), openTodos() ? el('span', { class: 'tabcount' }, String(openTodos())) : null),
       el('button', { class: side === 'edit' ? 'on' : '', onclick: () => { side = 'edit'; renderPlanner(); } }, isReel(plan.find((x) => x.id === editId) || {}) ? 'Reel' : 'Campaign'),
@@ -548,36 +548,83 @@ const Planner = (() => {
     return box;
   }
   const openTodos = () => todos.filter((t) => !t.done).length;
-  let showDone = false;
+  let showDone = false, draftPhoto = null;
+  // A to-do photo is shrunk to at most 1200 px and saved as JPEG inside the item itself,
+  // so it travels with the list through the shared folder (about 100–200 KB per photo).
+  async function todoPhoto(file) {
+    if (!file) return null;
+    if (/image\/hei[cf]/i.test(file.type) || /\.(heic|heif)$/i.test(file.name || '')) { file = window.HEIC ? await HEIC.toJpeg(file) : null; if (!file) return null; }
+    const url = URL.createObjectURL(file);
+    try {
+      const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+      const k = Math.min(1, 1200 / Math.max(im.naturalWidth, im.naturalHeight));
+      const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', 0.82);
+    } catch (_) { toast('This image type can\'t be opened (iPhone HEIC? Export it as JPG first).'); return null; } finally { URL.revokeObjectURL(url); }
+  }
+  // Opens a hidden file picker and hands the chosen photo (already shrunk) to done()
+  function pickTodoPhoto(done) {
+    const f = el('input', { type: 'file', accept: 'image/*,.heic,.heif', style: 'display:none' });
+    f.addEventListener('change', async () => { const src = await todoPhoto(f.files[0]); f.remove(); if (src) done(src); });
+    document.body.append(f); f.click();
+  }
+  function showTodoPhoto(src) {
+    const ov = el('div', { class: 'todo-lightbox', onclick: () => ov.remove() }, el('img', { src, alt: '' }));
+    document.body.append(ov);
+  }
   // The team's to-do list: anyone can add an idea or task, tick it off, or turn it into a campaign
   function todoPanel() {
     const wrap = el('div', { class: 'todo' });
     wrap.append(el('h3', { style: 'margin-top:0' }, 'To-do list'));
     wrap.append(el('p', { class: 'hint' }, 'Ideas and tasks for everyone. With a shared folder, colleagues see the same list.'));
     let me = ''; try { me = localStorage.getItem('oj-name') || ''; } catch (_) { /* */ }
-    const name = el('input', { type: 'text', value: me, placeholder: T('Your name'), 'data-noi18n': '', class: 'todo-name' });
-    name.addEventListener('change', () => { try { localStorage.setItem('oj-name', name.value.trim()); } catch (_) { /* */ } });
-    const text = el('textarea', { rows: 2, placeholder: T('New idea or task…'), 'data-noi18n': '' });
-    const add = () => {
-      const v = text.value.trim(); if (!v) { text.focus(); return; }
-      const who = name.value.trim(); try { localStorage.setItem('oj-name', who); } catch (_) { /* */ }
-      todos.unshift({ id: uid('t'), text: v, by: who, done: false, created: Date.now() });
-      saveTodos(); renderPlanner();
-      setTimeout(() => document.querySelector('.todo textarea')?.focus(), 0);
+    const by = el('input', { type: 'text', value: me, placeholder: T('Your name'), 'data-noi18n': '', class: 'todo-by' });
+    by.addEventListener('change', () => { try { localStorage.setItem('oj-name', by.value.trim()); } catch (_) { /* */ } });
+    const title = el('input', { type: 'text', placeholder: T('Name, e.g. Photos of the new frames'), 'data-noi18n': '', class: 'todo-title-in' });
+    const desc = el('textarea', { rows: 3, placeholder: T('Description (optional)…'), 'data-noi18n': '' });
+    let photo = draftPhoto;
+    const prev = el('div', { class: 'todo-photo-prev' });
+    const drawPrev = () => {
+      prev.replaceChildren();
+      if (photo) prev.append(el('img', { src: photo, alt: '' }), el('button', { class: 'link', onclick: () => { photo = draftPhoto = null; drawPrev(); } }, T('Remove picture')));
+      else prev.append(el('button', { class: 'link', onclick: () => pickTodoPhoto((s) => { photo = draftPhoto = s; drawPrev(); }) }, '📷 ' + T('Add a picture')));
     };
-    text.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); add(); } });
-    wrap.append(el('div', { class: 'todo-add' }, el('label', {}, el('small', { class: 'muted' }, 'Added by'), name), text,
-      el('button', { class: 'primary', onclick: add }, '+ Add to list')));
+    drawPrev();
+    const add = () => {
+      const n = title.value.trim(), d = desc.value.trim();
+      if (!n && !d) { title.focus(); return; }
+      const who = by.value.trim(); try { localStorage.setItem('oj-name', who); } catch (_) { /* */ }
+      todos.unshift({ id: uid('t'), title: n || d.split('\n')[0].slice(0, 80), text: n ? d : d.split('\n').slice(1).join('\n').trim(), photo: photo || null, by: who, done: false, created: Date.now() });
+      draftPhoto = null;
+      saveTodos(); renderPlanner();
+      setTimeout(() => document.querySelector('.todo .todo-title-in')?.focus(), 0);
+    };
+    title.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); desc.focus(); } });
+    wrap.append(el('div', { class: 'todo-add' },
+      el('label', { class: 'todo-field' }, el('small', { class: 'muted' }, 'Name'), title),
+      el('label', { class: 'todo-field' }, el('small', { class: 'muted' }, 'Description'), desc),
+      prev,
+      el('div', { class: 'todo-addrow' }, el('label', {}, el('small', { class: 'muted' }, 'Added by'), by),
+        el('button', { class: 'primary', onclick: add }, '+ Add to list'))));
     const when = (t) => new Date(t).toLocaleDateString(LANG === 'nl' ? 'nl-NL' : 'en-GB', { day: 'numeric', month: 'short' });
     const item = (t) => {
       const box = el('input', { type: 'checkbox', 'aria-label': 'Done' }); box.checked = !!t.done;
       box.addEventListener('change', () => { t.done = box.checked; t.doneAt = box.checked ? Date.now() : null; saveTodos(); renderPlanner(); });
       const camp = t.campaignId && plan.find((c) => c.id === t.campaignId);
+      const head = t.title || (t.text || '').split('\n')[0];
+      const body = t.title ? (t.text || '') : (t.text || '').split('\n').slice(1).join('\n').trim();
+      const setPhoto = (s) => { t.photo = s; saveTodos(); renderPlanner(); };
       return el('div', { class: 'todo-item' + (t.done ? ' done' : '') }, box,
-        el('div', { class: 'todo-body' }, el('div', { class: 'todo-text', 'data-noi18n': '' }, t.text),
+        el('div', { class: 'todo-body' },
+          el('div', { class: 'todo-title', 'data-noi18n': '' }, head),
+          body ? el('div', { class: 'todo-text', 'data-noi18n': '' }, body) : null,
+          t.photo ? el('img', { class: 'todo-thumb', src: t.photo, alt: '', title: T('Click to enlarge'), onclick: () => showTodoPhoto(t.photo) }) : null,
           el('div', { class: 'todo-meta' }, (t.by ? t.by + ' · ' : '') + when(t.created || t.updated || Date.now()),
             !t.done ? (camp ? el('button', { class: 'link', onclick: () => edit(camp.id) }, T('In the plan') + ' →')
-              : el('button', { class: 'link', onclick: () => { const c = newCampaign({ title: t.text.split('\n')[0].slice(0, 60), notes: t.text, status: 'idea' }); t.campaignId = c.id; saveTodos(); editId = c.id; side = 'edit'; renderPlanner(); } }, T('Plan it'))) : null)),
+              : el('button', { class: 'link', onclick: () => { const c = newCampaign({ title: head.slice(0, 60), notes: [head, body].filter(Boolean).join('\n'), status: 'idea' }); t.campaignId = c.id; saveTodos(); editId = c.id; side = 'edit'; renderPlanner(); } }, T('Plan it'))) : null,
+            t.photo ? el('button', { class: 'link', onclick: () => setPhoto(null) }, T('Remove picture'))
+              : el('button', { class: 'link', onclick: () => pickTodoPhoto(setPhoto) }, '📷 ' + T('Add a picture')))),
         el('button', { class: 'todo-del', title: 'Delete', 'aria-label': 'Delete', onclick: () => { if (!confirm(T('Delete this item from the list?'))) return; todos = todos.filter((x) => x !== t); saveTodos(); renderPlanner(); } }, '×'));
     };
     const open = todos.filter((t) => !t.done).sort((a, b) => (b.created || 0) - (a.created || 0)), done = todos.filter((t) => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));

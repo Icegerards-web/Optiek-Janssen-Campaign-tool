@@ -286,6 +286,7 @@ Object.assign(NL, {
   'In the plan': 'In de planning', 'Plan it': 'Inplannen', 'Delete this item from the list?': 'Dit punt van de lijst verwijderen?',
   'Nothing on the list. Add the first idea above.': 'Er staat nog niets op de lijst. Zet het eerste idee hierboven.', 'Done': 'Klaar',
 });
+Object.assign(NL, { 'Name': 'Naam', 'Description': 'Omschrijving', 'Name, e.g. Photos of the new frames': 'Naam, bijv. Foto\'s van de nieuwe monturen', 'Description (optional)…': 'Omschrijving (optioneel)…', 'Add a picture': 'Foto toevoegen', 'Remove picture': 'Foto verwijderen', 'Click to enlarge': 'Klik om te vergroten' });
 NL_PATTERNS.push([/^Done \((\d+)\)$/, (m, n) => `Klaar (${n})`]);
 Object.assign(NL, { 'Click anywhere to connect. Tip: choose "Allow on every visit" and this step disappears.': 'Klik ergens om te koppelen. Tip: kies "Toestaan bij elk bezoek" en deze stap verdwijnt.' });
 Object.assign(NL, { 'Instagram post (3:4, recommended)': 'Instagram-post (3:4, aanbevolen)', 'Instagram 3:4 (recommended)': 'Instagram 3:4 (aanbevolen)', 'Feed, 3:4': 'Feed, 3:4' });
