@@ -470,3 +470,31 @@ NL_PATTERNS.push(
   [/^Downloading (\d+) of (\d+)…$/, (m, a, b) => `Downloaden ${a} van ${b}…`],
   [/^Updated (\d+) files\. Restarting…$/, (m, n) => `${n} bestanden bijgewerkt. Opnieuw starten…`],
 );
+
+// AI assistant (js/chat.js)
+Object.assign(NL, {
+  'AI assistant': 'AI-assistent', 'New chat': 'Nieuw gesprek', 'Close': 'Sluiten', 'Send': 'Versturen',
+  'Ask something, e.g. "Plan 3 posts about sunglasses in March" or "Write a caption for this page"': 'Vraag iets, bijv. "Plan 3 posts over zonnebrillen in maart" of "Schrijf een bijschrift bij deze pagina"',
+  'Let the AI see this page': 'Laat de AI deze pagina zien',
+  'Sends a picture of the open page with your message, so the AI can see the design': 'Stuurt een afbeelding van de open pagina mee, zodat de AI het ontwerp kan zien',
+  'Hi! I can plan campaigns and Reels, fill in captions, change texts on the open page and keep the to-do list. What do you need?': 'Hoi! Ik kan campagnes en Reels plannen, bijschriften invullen, teksten op de open pagina aanpassen en de to-dolijst bijhouden. Waarmee kan ik helpen?',
+  'Thinking…': 'Even denken…',
+  'The assistant uses OpenAI\'s API: the same AI as ChatGPT, but paid per use and separate from a ChatGPT Plus subscription. A normal question costs much less than one cent.': 'De assistent gebruikt de API van OpenAI: dezelfde AI als ChatGPT, maar je betaalt per gebruik, los van een ChatGPT Plus-abonnement. Een gewone vraag kost veel minder dan een cent.',
+  'Go to platform.openai.com, sign in with your ChatGPT account, and add a small amount of credit under Billing (for example €5).': 'Ga naar platform.openai.com, log in met je ChatGPT-account en zet een klein bedrag tegoed onder Billing (bijvoorbeeld €5).',
+  'Set a monthly limit there under Limits, so it can never cost more than you want.': 'Stel daar onder Limits een maandlimiet in, zodat het nooit meer kost dan je wilt.',
+  'Make a key under API keys and paste it below.': 'Maak een sleutel onder API keys en plak hem hieronder.',
+  'API key': 'API-sleutel', 'Remember on this computer': 'Onthouden op deze computer',
+  'The key is only stored in this browser and only sent to OpenAI. Untick "remember" on a shared computer: then it\'s forgotten when you close the tool.': 'De sleutel wordt alleen in deze browser bewaard en alleen naar OpenAI gestuurd. Vink "onthouden" uit op een gedeelde computer: dan wordt hij vergeten als je de tool sluit.',
+  'Save key': 'Sleutel opslaan', 'Remove key': 'Sleutel verwijderen', 'Model': 'Model',
+  'The list comes from your OpenAI account. The tool picks a fast, cheap one; a bigger model is smarter but costs more.': 'De lijst komt uit je OpenAI-account. De tool kiest een snel, goedkoop model; een groter model is slimmer maar kost meer.',
+  'Back to the chat': 'Terug naar het gesprek', 'Paste an API key first': 'Plak eerst een API-sleutel',
+  'Key removed from this computer.': 'Sleutel verwijderd van deze computer.', 'Checking the key…': 'Sleutel controleren…', 'The key works.': 'De sleutel werkt.',
+  'The API key was not accepted. Check it under ⚙.': 'De API-sleutel werd niet geaccepteerd. Controleer hem onder ⚙.',
+  'OpenAI says: limit reached or no credit left.': 'OpenAI meldt: limiet bereikt of geen tegoed meer.',
+  'The assistant took too many steps and stopped. Try a smaller question.': 'De assistent had te veel stappen nodig en is gestopt. Probeer een kleinere vraag.',
+  'The assistant wants to delete this from the planner:': 'De assistent wil dit uit de planner verwijderen:',
+  'Could not do it': 'Lukte niet',
+  'Added to the planner': 'Toegevoegd aan de planner', 'Reel planned': 'Reel gepland', 'Planner item changed': 'Planner-item aangepast',
+  'Removed from the planner': 'Uit de planner verwijderd', 'Added to the to-do list': 'Toegevoegd aan de to-dolijst', 'To-do changed': 'To-do aangepast',
+  'Hashtag set saved': 'Hashtagset opgeslagen', 'Caption filled in': 'Bijschrift ingevuld', 'Text on the page changed': 'Tekst op de pagina aangepast',
+});

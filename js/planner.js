@@ -801,6 +801,33 @@ const Planner = (() => {
   }
   function edit(id) { editId = id; side = 'edit'; const c = plan.find((x) => x.id === id); if (c) { const d = parse(c.start); view.y = d.getFullYear(); view.m = d.getMonth(); } renderPlanner(); }
 
-  return { init, merge, exportShared, importShared, sharedText, open, close, render: renderPlanner, all: () => plan, suggestionsFor, CHANNELS, updateBadge, upcomingCampaigns, nextIdea, addSuggestion: fromSuggestion, edit, newReel, find: (id) => plan.find((x) => x.id === id) };
+  /* ---------- for the AI assistant (js/chat.js) ----------
+   * Small, safe ways to change the plan and the to-do list from code. They use the same save
+   * functions as the buttons, so time stamps and the shared folder work exactly the same. */
+  const ai = {
+    addCampaign: (o) => { const c = newCampaign(o); if (isPlannerOpen()) renderPlanner(); return c; },
+    addReel: (o) => { const c = newReel(o); if (isPlannerOpen()) renderPlanner(); return c; },
+    update(id, o) {
+      const c = plan.find((x) => x.id === id); if (!c) return null;
+      const { script, ...rest } = o;
+      for (const [k, v] of Object.entries(rest)) if (v !== undefined) c[k] = v;
+      if (script && isReel(c)) c.script = Object.assign({}, c.script, script);
+      if (isReel(c) && rest.date) c.start = c.end = rest.date;
+      if (c.end < c.start) c.end = c.start;
+      save(); if (isPlannerOpen()) renderPlanner(); return c;
+    },
+    remove(id) { const c = plan.find((x) => x.id === id); if (!c) return null; plan = plan.filter((x) => x !== c); save(); if (isPlannerOpen()) renderPlanner(); return c; },
+    todos: () => todos,
+    addTodo(o) { const t = { id: uid('t'), title: o.title, text: o.text || '', photo: null, by: o.by || 'AI', done: false, created: Date.now() }; todos.unshift(t); saveTodos(); if (isPlannerOpen()) renderPlanner(); return t; },
+    updateTodo(id, o) {
+      const t = todos.find((x) => x.id === id); if (!t) return null;
+      if (o.title !== undefined) t.title = o.title; if (o.text !== undefined) t.text = o.text;
+      if (o.done !== undefined) { t.done = o.done; t.doneAt = o.done ? Date.now() : null; }
+      saveTodos(); if (isPlannerOpen()) renderPlanner(); return t;
+    },
+  };
+  const isPlannerOpen = () => !document.getElementById('view-planner')?.classList.contains('hidden');
+
+  return { ai, init, merge, exportShared, importShared, sharedText, open, close, render: renderPlanner, all: () => plan, suggestionsFor, CHANNELS, updateBadge, upcomingCampaigns, nextIdea, addSuggestion: fromSuggestion, edit, newReel, find: (id) => plan.find((x) => x.id === id) };
 })();
 window.Planner = Planner;

@@ -2423,6 +2423,7 @@ function wireUI() {
   $('#btnTemplates').onclick = () => { $('#settingsMenu').classList.add('hidden'); MyTemplates.manage = true; showView('design'); setTool('templates'); renderTemplates(); };
   $('#btnNew').onclick = () => { $('#settingsMenu').classList.add('hidden'); showView('home'); };
   $('#proSwitch').onclick = () => setPro(!document.body.classList.contains('pro'));
+  $('#btnChat').onclick = () => window.Chat && Chat.toggle();
   $('#btnTheme').onclick = () => setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
   $('#setTheme').onchange = (ev) => setTheme(ev.target.value);
   $('#setLang').value = LANG;
