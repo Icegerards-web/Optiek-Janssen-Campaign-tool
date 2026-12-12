@@ -573,3 +573,4 @@ body.reelpage .rail .reel-only { display: flex; }
 body.ai-chat #btnChat { display: inline-flex; }
 #aiMenu .chk { display: flex; margin: 6px 0 2px; color: var(--text); }
 #aiMenu .hint { margin: 0 0 8px 24px; }
+.chatimg { align-self: flex-start; max-width: 70%; max-height: 320px; border-radius: 8px; border: 1px solid var(--line); }

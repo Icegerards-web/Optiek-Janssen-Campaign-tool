@@ -9,10 +9,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oj-'));
-const work = fs.mkdtempSync(path.join(os.tmpdir(), 'oj-srv-'));
-for (const f of ['server.js', 'store.js', 'tools.js']) fs.copyFileSync(f, path.join(work, f));
-fs.symlinkSync(path.resolve('node_modules'), path.join(work, 'node_modules'));
-fs.copyFileSync('package.json', path.join(work, 'package.json'));
+const cfgFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'oj-cfg-')), 'config.json');
 const t0 = Date.now() - 1000;
 fs.writeFileSync(path.join(dir, 'planner.json'), JSON.stringify({
   items: [{ id: 'c1', title: 'Moederdag', start: '2099-05-01', end: '2099-05-10', date: null, channels: ['post'], status: 'planned', updated: t0 }],
@@ -22,10 +19,10 @@ fs.writeFileSync(path.join(dir, 'captions.json'), JSON.stringify({ sets: [{ id: 
 fs.writeFileSync(path.join(dir, 'campaign-j1.meta.json'), JSON.stringify({ id: 'j1', name: 'Zomer', updated: t0, pages: [{ id: 'p1', name: 'Post', w: 2160, h: 2880, slices: 1, postDate: '2099-05-03', status: 'todo', thumb: 'x' }] }));
 
 const port = 18000 + Math.floor(Math.random() * 1000);
-const proc = spawn(process.execPath, ['server.js', '--folder', dir, '--port', String(port)], { cwd: work, stdio: ['ignore', 'ignore', 'pipe'] });
+const proc = spawn(process.execPath, ['server.js', '--folder', dir, '--port', String(port)], { cwd: path.dirname(new URL(import.meta.url).pathname), env: Object.assign({}, process.env, { OJ_CONFIG: cfgFile }), stdio: ['ignore', 'ignore', 'pipe'] });
 let errText = ''; proc.stderr.on('data', (d) => { errText += d; });
 await new Promise((r, j) => { const t = setInterval(() => { if (errText.includes('running')) { clearInterval(t); r(); } if (proc.exitCode != null) { clearInterval(t); j(new Error(errText)); } }, 50); });
-const secret = JSON.parse(fs.readFileSync(path.join(work, 'config.json'), 'utf8')).secret;
+const secret = JSON.parse(fs.readFileSync(cfgFile, 'utf8')).secret;
 
 try {
   const bad = await fetch(`http://127.0.0.1:${port}/mcp/wrong`, { method: 'POST' });
@@ -71,6 +68,34 @@ try {
   assert.equal(file.todos.find((x) => x.id === 't1').photo, 'data:image/jpeg;base64,AAAA');
   assert.ok(file.todos.find((x) => x.id === td.id).updated > t0);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'captions.json'), 'utf8')).sets.length, 2);
+  // design tools: without an open tool they explain what to do
+  const noTool = await client.callTool({ name: 'render_page', arguments: {} });
+  assert.ok(noTool.isError && noTool.content[0].text.includes('not open'), 'design tools must explain that the tool is not open');
+  // a pretend browser: the tool tells where to find the bridge in mcp-bridge.json
+  const br = JSON.parse(fs.readFileSync(path.join(dir, 'mcp-bridge.json'), 'utf8'));
+  assert.equal(br.port, port);
+  const base = `http://127.0.0.1:${port}/bridge/${br.token}`;
+  assert.equal((await fetch(`http://127.0.0.1:${port}/bridge/wrong/next`)).status, 404);
+  let browserSaw = null;
+  const browser = (async () => {
+    for (let i = 0; i < 2; i++) {
+      const r = await fetch(`${base}/next`);
+      assert.equal(r.headers.get('access-control-allow-origin'), '*');
+      if (r.status === 204) continue;
+      const job = await r.json(); browserSaw = job;
+      const result = job.name === 'render_page' ? { page: 'Post', __image: 'data:image/jpeg;base64,/9j/AAAA' } : { error: 'nope' };
+      await fetch(`${base}/result`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ id: job.id, result }) });
+      return;
+    }
+  })();
+  await new Promise((r) => setTimeout(r, 100)); // the browser is now waiting for a job
+  const img = await client.callTool({ name: 'render_page', arguments: { maxSize: 800 } });
+  await browser;
+  assert.equal(browserSaw.args.maxSize, 800);
+  assert.equal(img.content[0].type, 'image'); assert.equal(img.content[0].data, '/9j/AAAA');
+  assert.equal(JSON.parse(img.content[1].text).page, 'Post');
+  assert.ok(tools.some((t) => t.name === 'new_design' && t.inputSchema.properties.format.enum.includes('story')));
+
   fs.writeFileSync(path.join(dir, 'ai-settings.json'), JSON.stringify({ chatgpt: false, updated: Date.now() }));
   assert.ok((await client.callTool({ name: 'add_todo', arguments: { title: 'x' } })).isError, 'switching off must work right away');
   console.log('All checks passed');

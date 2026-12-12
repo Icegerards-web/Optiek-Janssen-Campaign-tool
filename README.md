@@ -137,9 +137,9 @@ There are two ways to let an AI work in the tool. You can use one, both or neith
 
 Both are **off** until you switch them on under **☰ menu → AI**. The chat window switch is per computer; the ChatGPT switch is saved in the shared folder, so it's the same on every computer and works straight away (switch it off and ChatGPT is refused on its very next request).
 
-**1. ChatGPT or Claude drives the tool (uses your ChatGPT Plus or Claude Pro, no extra costs).** A small helper program in the `mcp-server` folder lets ChatGPT plan campaigns and Reels, keep the to-do list and save hashtag sets, through the shared folder. You talk to it on chatgpt.com, and the changes show up in the Planner within about 20 seconds. It needs Node.js and a free tunnel on a computer that's on while you use it. Step-by-step: [`mcp-server/README.md`](mcp-server/README.md).
+**1. ChatGPT or Claude drives the tool (uses your ChatGPT Plus or Claude Pro, no extra costs).** A small helper program in the `mcp-server` folder lets ChatGPT plan campaigns and Reels, keep the to-do list and save hashtag sets, through the shared folder. You talk to it on chatgpt.com, and the changes show up in the Planner within about 20 seconds. With the tool open on the same computer as the helper, it can also **design**: make a post or story from a template, place a photo from the photo inbox, change the texts, look at the result and export it to the shared folder. It needs Node.js and a free tunnel on a computer that's on while you use it. Step-by-step: [`mcp-server/README.md`](mcp-server/README.md).
 
-**2. The AI assistant inside the tool (Gemini free tier, or OpenAI pay per use).** Click the speech bubble with the sparkle at the top right. A chat opens on the right where you can ask things like *"Plan 3 posts about sunglasses in March"*, *"Write a caption for this page"* or *"Make the headline shorter"*. It works directly on the open page, the Planner and the to-do list. Tick *Let the AI see this page* and it gets a picture of your design too, which helps for captions.
+**2. The AI assistant inside the tool (Gemini free tier, or OpenAI pay per use).** Click the speech bubble with the sparkle at the top right. A chat opens on the right where you can ask things like *"Plan 3 posts about sunglasses in March"*, *"Write a caption for this page"*, *"Make a story version of this post"* or *"Make the headline shorter"*. It works directly on the open page, the Planner and the to-do list. Tick *Let the AI see this page* and it gets a picture of your design too, which helps for captions.
 
 - Choose the AI under **☰ menu → AI → Choose AI and API key…** (or ⚙ in the chat). Subscriptions such as ChatGPT Plus, Gemini Pro or Claude Pro can't be used by other programs, so the chat needs an *API key*, which is separate:
   - **Google Gemini (free):** go to aistudio.google.com, click *Get API key → Create API key*, and paste the key (starts with `AIza`). The free tier has a limit on questions per minute and per day, which is plenty for this tool. On the free tier Google may use what you send to improve its products, so don't type customer details.
@@ -255,7 +255,8 @@ js/heic.js          opening iPhone HEIC photos
 js/animate.js       the 6-second video export
 js/reelvideo.js     the Reel video editor
 js/update.js        updates from GitHub
-js/chat.js          the AI assistant chat panel
+js/chat.js          the AI assistant chat panel, and the bridge for ChatGPT
+js/design-tools.js  the list of design tools for AI assistants (chat and ChatGPT)
 js/assets.js        built-in logo and fonts
 mcp-server/         the helper that connects ChatGPT (see its README)
 assets/             logo PNGs (blue + white, transparent) and the font files

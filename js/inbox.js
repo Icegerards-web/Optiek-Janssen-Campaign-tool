@@ -107,6 +107,11 @@ const Inbox = (() => {
     sec.append(el('p', { class: 'hint' }, 'Click a photo to use it in the selected frame. The photo stays in the folder.'));
     box.append(sec);
   }
-  return { init, scan, render };
+  // for the AI assistant and the ChatGPT bridge (js/chat.js)
+  const ai = {
+    list: () => items.map((it) => ({ file: it.name, used: isUsed(it), added: new Date(it.lm).toISOString().slice(0, 10) })),
+    async use(name) { const it = items.find((x) => x.name === name); if (!it) return null; const info = await infoFor(it); render(); return info; },
+  };
+  return { ai, init, scan, render };
 })();
 window.Inbox = Inbox;

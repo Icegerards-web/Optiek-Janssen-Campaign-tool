@@ -72,7 +72,22 @@ Plans and features at OpenAI change often: if a menu isn't where this says, sear
 | `list_todos` / `add_todo` / `update_todo` | The team to-do list |
 | `save_hashtag_set` | Make or change a hashtag set for the Caption panel |
 
-The designs themselves (photos, texts on the page) are not changed from ChatGPT: they are big files that only the tool edits. For that, use the **AI assistant** chat inside the tool (see the main README).
+**Designing (new):** ChatGPT and Claude can also work in the Design screen, as long as the campaign tool is **open in the browser on the same computer as the helper** (with the shared folder connected and the ChatGPT switch on). Under ☰ menu → AI you'll then see *● Design tools: connected*.
+
+| Design tool | What it does |
+|---|---|
+| `list_templates` | The house-style templates (also your own, carousel and Reel ones) |
+| `new_design` | Make a new design: post, square, story, carousel, Reel, Google, Facebook or A6–A3 print, with a template, headline, date and theme |
+| `open_design` / `add_page` | Open an existing design, or add a page (for example the story version of a post) |
+| `apply_template` | Put a different template on the page |
+| `get_current_page` | Every element on the page: texts, photos, shapes, with their position and style |
+| `set_page_text` / `add_text` / `update_element` / `delete_element` | Change, add, move, resize or recolour things |
+| `set_page_info` | Page name, background colour, post date, status, theme |
+| `list_photos` / `place_photo` | Photos from the photo inbox (the *Foto's* folder) or already in the design, put into the photo frame |
+| `render_page` | A picture of the page, so ChatGPT can **see** what it made and fix it |
+| `export_page` | Saves the full-quality PNG in the *Exports* folder inside the shared folder |
+
+You see everything happen live in the tool, and it's saved like your own work (Ctrl+Z works too). ChatGPT can't upload its own photos into the tool; put photos in the *Foto's* folder (for example from your phone) and it can use those.
 
 ## Claude Pro on claude.ai (optional)
 
@@ -102,6 +117,9 @@ Run `npm install` in this folder once first (or start `start-windows.bat` once).
 - **Safe writing.** The helper writes to a temporary file first and then renames it over the real one. Renaming is one single step for the computer, so the browser never reads a half-written file. Changes are done one at a time so two quick requests can't overwrite each other.
 - **Deleting** works like in the tool: the item is removed and its id goes on a "deleted" list with the time, so the other computers remove it too.
 - **The tunnel** is a program on your computer that keeps a connection open *to* ngrok or Cloudflare. When ChatGPT calls the public address, they pass the request back through that connection. So nothing has to be opened in your router or firewall, and the helper itself only listens on your own computer (`127.0.0.1`).
+- **Designing goes through the open tool ("the bridge").** The real editor (templates, fonts, photos, drawing) only exists in the browser, so the helper doesn't design by itself. When ChatGPT calls a design tool, the helper puts the job in a queue. The open tool keeps asking the helper *"anything for me?"*; it waits up to 25 seconds for an answer each time, so a job is picked up almost at once without using much. The tool then runs the job with the same functions as the buttons and sends the result back, including a picture of the page when asked. If no tool has asked for a while, ChatGPT gets a clear message that the tool isn't open.
+- **How the tool finds the helper.** At startup the helper writes `mcp-bridge.json` (its port and a separate password) into the shared folder. The tool reads that and only talks to `localhost`, the helper on the same computer. On other computers there's no helper, so the tool just checks again later. If the browser asks whether the page may access devices on your local network, choose **Allow**.
+- **One list of design tools.** They're described once, in the tool's `js/design-tools.js`. The chat window in the tool uses the same list, and the helper reads that file too. That's why `mcp-server` must stay inside the tool folder.
 - **The on/off switch** in the tool writes `ai-settings.json` into the shared folder. The helper reads it before every tool call, so switching off works immediately and doesn't need a restart.
 - **The secret in the address** is a random code of 32 characters. A request without exactly that code gets "not found", as if there's nothing there.
 
@@ -109,6 +127,7 @@ Run `npm install` in this folder once first (or start `start-windows.bat` once).
 
 ```
 server.js            starts the helper (web address or --stdio for Claude Desktop)
+bridge.js            passes design jobs to the open tool in the browser
 tools.js             the list of tools ChatGPT sees, with their descriptions
 store.js             reads and writes planner.json and captions.json in the shared folder
 test.js              a quick self-check: npm test
