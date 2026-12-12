@@ -125,8 +125,11 @@ body.pro .proswitch .track::after { left: 18px; }
 .popwrap { position: relative; }
 .popover {
   position: absolute; right: 0; top: calc(100% + 8px); background: var(--panel); border: 1px solid var(--line);
-  border-radius: 12px; padding: 14px; width: 260px; box-shadow: var(--shadow); z-index: 40;
+  border-radius: 12px; padding: 14px; width: 280px; max-width: calc(100vw - 24px); box-sizing: border-box; box-shadow: var(--shadow); z-index: 40;
+  /* never taller than the window: the rest scrolls inside the menu */
+  max-height: calc(100vh - 88px); max-height: calc(100dvh - 88px); overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere;
 }
+.popover button { max-width: 100%; white-space: normal; }
 .popover label { display: block; margin-bottom: 10px; font-size: 13px; color: var(--muted); }
 .popover select { width: 100%; margin-top: 4px; padding: 7px 8px; }
 .popover h4 { margin: 4px 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
