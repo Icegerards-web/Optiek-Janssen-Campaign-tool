@@ -663,14 +663,15 @@ const Chat = (() => {
     const c1 = el('input', { type: 'checkbox' }); c1.checked = chatOn; c1.addEventListener('change', () => setChat(c1.checked));
     const shared = window.Shared && Shared.connected();
     const c2 = el('input', { type: 'checkbox' }); c2.checked = !!chatgptOn; c2.disabled = !shared; c2.addEventListener('change', () => setChatGPT(c2.checked));
-    box.replaceChildren(
+    // filter(Boolean): replaceChildren would write the word "null" for the parts that are switched off
+    box.replaceChildren(...[
       el('label', { class: 'chk' }, c1, ' ', T('AI assistant (chat window)')),
       el('p', { class: 'hint' }, 'Shows the chat button at the top. Needs an API key from OpenAI (pay per use) or Google Gemini (free tier). Only on this computer.'),
       chatOn ? el('button', { class: 'block', onclick: () => { document.getElementById('settingsMenu')?.classList.add('hidden'); renderSettings(true); } }, `${T('Choose AI and API key…')} (${PROVIDERS[provider].name})`) : null,
       el('label', { class: 'chk' }, c2, ' ', T('ChatGPT connection (MCP)')),
       el('p', { class: 'hint' }, shared ? 'Lets ChatGPT read and change the planner through the helper in the mcp-server folder. Applies to every computer.' : 'Needs the shared folder (above). See mcp-server/README.md.'),
       chatgptOn && shared ? el('p', { class: 'hint' }, bridge === 'connected' ? '● Design tools: connected to the helper on this computer. ChatGPT can design here while the tool is open.' : '○ Design tools: no helper running on this computer. Planning still works; designing needs the tool open on the computer that runs the helper.') : null,
-    );
+    ].filter(Boolean));
   }
   renderMenu();
   document.getElementById('btnSettings')?.addEventListener('click', () => refreshMenu());

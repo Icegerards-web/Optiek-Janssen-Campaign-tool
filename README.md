@@ -16,15 +16,25 @@ The tabs at the top switch between **Home**, **Design** and **Planner**. Clickin
 - **Design** is the editor. On the left is a column of tools (Templates, Photos, Text, Shapes & waves, Size, Help). In the middle is your page, at the bottom are all pages of the campaign, and on the right are the settings of whatever you clicked.
 - **Planner** is the calendar. Every design that has a date shows up on that day as a small picture, so you can see at a glance what's done and what isn't.
 
-## Simple mode and Pro mode
+## The simple screen and "All options"
 
-The tool starts in **simple mode**: only the settings you need most are shown, and a small step guide at the top left (1 Template → 2 Photo → 3 Text → 4 Export) shows how far you are. You can hide the guide with its ✕.
+The tool starts with the **simple screen**: only what you need for a normal post is shown, and a small step guide at the top left (1 Template → 2 Photo → 3 Text → 4 Download) shows how far you are. You can hide the guide with *Hide*.
 
-Flip the **Pro mode** switch at the top right to see everything: the Layers panel, exact position and size numbers, gradient details, story safe zones, and so on. Flip it off again for the simple screen. The tool remembers your choice on this computer.
+On the simple screen:
 
-## Your own templates (Pro mode)
+- **Home** shows four big choices: *Instagram post*, *Story*, *Reel* and *Flyer / poster*. Carousel, square post and custom size are under **+ Other sizes**.
+- The left column has **Templates, Photos, Text, Caption** and **More**. *Shapes & waves* and *Size* are under **More**.
+- When you click a text, you see the text itself, the house styles, the size, the alignment and the colour. Font, weight and shadow are under **More text options**. Photos and waves have their own *More …* fold-out in the same way.
+- Colours are the house-style colours. A colour of your own (colour picker or #code) is in *All options*.
+- **Download** (top right) has one big *Download this page* button; file type, size, the caption .txt and the video are under **More options**.
+- Adding, copying or deleting a page is under **Page ⋯** in the bar at the bottom.
+- The **☰ menu** has folded sections (Share between computers, AI, Updates, Settings): click a heading to open it. *Updates* opens by itself when there's a new version.
 
-With Pro mode on, the Templates panel has two extra buttons:
+Flip the **All options** switch at the top right (this used to be called *Pro mode*) to see everything: the Layers panel, exact position and size numbers, gradient details, own colours, story safe zones, the light/dark button, and so on. Flip it off again for the simple screen. The tool remembers your choice on this computer.
+
+## Your own templates (All options)
+
+With *All options* on, the Templates panel has two extra buttons:
 
 - **Save this page as template**: design a page the way you like it, give it a name, and it appears at the top of the templates with a gold *Mine* label. Photos are left out (the frames stay empty for the next photo) unless you tick *Keep the photos in the template*.
 - **Manage templates** (also in the ☰ menu): rename, edit or delete your own templates. Built-in templates can be hidden, or opened with **Edit a copy** to make your own version of them.
@@ -42,7 +52,7 @@ The first time, the browser asks you to choose **the tool's own folder** (the on
 ## Language and light/dark
 
 - **☰ menu (top right) → Language**: Nederlands or English. The first time, the tool picks the language of your browser.
-- The **moon/sun button** switches between light and dark. This only changes the tool itself, never your designs.
+- **☰ menu → Settings → Light or dark screen** (with *All options* on, also the moon/sun button at the top) switches between light and dark. This only changes the tool itself, never your designs.
 
 ## Making a post in 1 minute
 
@@ -50,7 +60,7 @@ The first time, the browser asks you to choose **the tool's own folder** (the on
 2. **Templates**: click a template (*Photo + waves + logo*, *Round photo + gold ring*, *Photo + blue wave*, ...). The tool then jumps to **Photos** by itself, because adding your photo is the next step.
 3. **Photos**: drag a photo from your computer onto the grey photo area. Double-click the photo to move or zoom it inside its frame.
 4. **Text**: click a text on the page and change it on the right.
-5. **Export → Export this page**. The PNG lands in your Downloads folder.
+5. **Download → Download this page**. The PNG lands in your Downloads folder.
 
 ## Planning posts on dates
 
@@ -62,7 +72,7 @@ In the planner you can also click a day to make a new design for that day, plan 
 
 ## Making a whole campaign
 
-A campaign is a set of pages (shown at the bottom). Design one page, then click **Same design, other size** in the pages bar (or use the **Size** tool). You get a copy of the design in that size, for example a story version of your post or an A5 flyer. Check the text positions, then use **Export → Export all pages**.
+A campaign is a set of pages (shown at the bottom). Design one page, then click **Same design, other size** in the pages bar (or use the **Size** tool). You get a copy of the design in that size, for example a story version of your post or an A5 flyer. Check the text positions, then use **Download → Download all pages**.
 
 You can have as many campaigns as you like. They all appear on Home under your recent work. **☰ menu → New campaign** starts a fresh one.
 
@@ -161,7 +171,7 @@ Four templates start with a big question or statement, because that's what makes
 
 ## Video of a design (beta)
 
-**Export → Export as 6-second video** turns the open page into a short video: the photo slowly zooms in, the waves slide in and the texts appear one after another. Post it as a Reel and add music in Instagram. **Preview the animation** plays it on the page first. Chrome and Edge make an MP4; other browsers may make a WebM, which you first open in CapCut. Recording takes the full 6 seconds, so keep the tab open.
+**Download → More options → Export as 6-second video** turns the open page into a short video: the photo slowly zooms in, the waves slide in and the texts appear one after another. Post it as a Reel and add music in Instagram. **Preview the animation** plays it on the page first. Chrome and Edge make an MP4; other browsers may make a WebM, which you first open in CapCut. Recording takes the full 6 seconds, so keep the tab open.
 
 ## Campaign planner
 
@@ -215,7 +225,8 @@ Good to know: a photo is never sharper than the camera made it. A phone photo is
 - **The waves** are drawn with a *Bézier curve*, a smooth curve defined by a start point, an end point and two "pull" points. The Position, Tilt, Curve and Bulge sliders move those points. The golden edge is a second curve slightly further in, filled with the gold gradient.
 - **Carousels** are one wide canvas, for example 4 × 1080 = 4320 px wide. On export the tool draws the whole thing once and copies each 1080-px-wide strip into its own image. That's why the curves line up perfectly across slides.
 - **Wavy curves across slides** are a chain of S-shaped Bézier pieces. Where two pieces meet, both have exactly the same direction, so the curve stays smooth instead of showing a corner.
-- **Simple and Pro mode** is one switch on the page: in Pro mode the page gets the label `pro`, and the style sheet has a rule "hide everything marked *pro-only* unless the page has that label". So nothing is removed, it's only hidden.
+- **The simple screen and All options** is one switch on the page: with All options on, the page gets the label `pro`, and the style sheet has a rule "hide everything marked *pro-only* unless the page has that label". So nothing is removed, it's only hidden.
+- **"More …" fold-outs** work the same way, one level smaller: a fold-out is a box with a button and a body. The style sheet hides the body on the simple screen until you click the button (which gives the box the label `open`), and with All options on it hides the button and always shows the body. The tool remembers which fold-outs you opened while it's open, because the settings panel is rebuilt every time you click something in the design.
 - **Light and dark** work with *colour variables*: the style sheet never says "white" directly, it says "background colour". Dark mode simply gives those variables other values.
 - **Two languages.** The tool is written in English. `js/i18n-nl.js` is a word list (English → Dutch). When Dutch is chosen, a small *watcher* in `js/i18n.js` looks at every piece of text that appears on screen and swaps it for the Dutch version. Your own texts in designs are never touched. Missing a translation? Add a line to that word list.
 - **Shared folder.** Chrome and Edge can, with your permission, read and write files in a folder you pick (*File System Access*). Each campaign becomes two files there: the full campaign (`.ojcampaign`, photos included) and a small summary with its last-change time and previews. On every check the tool compares those times with its own: newer in the folder → take it, newer here → write it. OneDrive does the actual copying between computers. Planner campaigns each get their own change time, so two computers' plans are combined item by item.
@@ -248,7 +259,7 @@ js/planner.js       the campaign planner and suggestions
 js/i18n.js          the language switch (the "watcher")
 js/i18n-nl.js       the Dutch word list
 js/shared.js        the shared folder (working from several computers)
-js/templates.js     your own templates (Pro mode)
+js/templates.js     your own templates (All options)
 js/captions.js      the Caption panel and hashtag sets
 js/inbox.js         the photo inbox (Foto's folder)
 js/heic.js          opening iPhone HEIC photos

@@ -574,3 +574,60 @@ body.ai-chat #btnChat { display: inline-flex; }
 #aiMenu .chk { display: flex; margin: 6px 0 2px; color: var(--text); }
 #aiMenu .hint { margin: 0 0 8px 24px; }
 .chatimg { align-self: flex-start; max-width: 70%; max-height: 320px; border-radius: 8px; border: 1px solid var(--line); }
+
+/* ---------- Simpler screen ----------
+ * "More options" fold-outs: in simple mode only the button shows until you click it.
+ * With "All options" (Pro) on, the button is hidden and the contents are always shown. */
+.more { margin-top: 12px; }
+.more-toggle { display: flex; align-items: center; gap: 8px; width: 100%; border: 1px dashed var(--line-strong); background: transparent; color: var(--text-2); padding: 9px 12px; border-radius: 10px; text-align: left; font-size: 13.5px; }
+.more-toggle:hover { border-color: var(--blue); color: var(--blue-text); }
+.more-toggle .chev { display: inline-block; font-size: 18px; line-height: 1; transition: transform .15s; }
+.more.open > .more-toggle .chev { transform: rotate(90deg); }
+.more.open > .more-toggle { border-style: solid; }
+body:not(.pro) .more:not(.open) > .more-body { display: none; }
+body.pro .more > .more-toggle { display: none; }
+body.pro .more { margin-top: 0; }
+.more-body { padding-top: 4px; }
+/* the Export menu's fold-out also works in All options mode */
+#exportMenu .more > .more-toggle { display: flex; }
+#exportMenu .more:not(.open) > .more-body { display: none; }
+#exportMenu button.big { height: 46px; font-size: 15px; }
+
+/* ☰ menu: folded sections */
+.msec { border-top: 1px solid var(--line); padding: 2px 0; }
+.msec > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; padding: 10px 8px; border-radius: 8px; font-weight: 600; color: var(--text); font-size: 14px; }
+.msec > summary::-webkit-details-marker { display: none; }
+.msec > summary::after { content: "›"; font-size: 18px; color: var(--muted); transition: transform .15s; }
+.msec[open] > summary::after { transform: rotate(90deg); }
+.msec > summary:hover { background: var(--subtle); }
+.msec[open] { padding-bottom: 10px; }
+
+/* "More" panel in the tool rail */
+.moreitem { display: flex; align-items: flex-start; gap: 12px; width: 100%; text-align: left; white-space: normal; padding: 12px; margin-bottom: 10px; border-radius: 12px; }
+.moreitem .ic { width: 36px; height: 36px; border-radius: 10px; background: var(--blue-soft); color: var(--blue-text); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.moreitem b { display: block; color: var(--text); font-size: 14px; }
+.moreitem small { display: block; color: var(--muted); font-weight: 500; font-size: 12.5px; margin-top: 2px; line-height: 1.35; }
+.moreitem:hover { border-color: var(--blue); }
+
+/* Pages bar: "Page ⋯" menu opens upwards (fixed, so the scrolling bar can't cut it off) */
+.popover.up { position: fixed; top: auto; right: auto; width: 220px; }
+.pgmore { height: 40px; }
+.menu-btn.danger { color: var(--danger) !important; }
+
+/* Start screen: four big choices, other sizes folded */
+.newgrid.main4 { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.newgrid.main4 .newcard { padding: 22px; }
+.newgrid.main4 .newcard .t { font-size: 18px; }
+.othersbtn { margin: 16px 0 0; font-size: 14px; }
+.newgrid.others { margin-top: 14px; }
+.newcard.small { padding: 14px; gap: 10px; }
+.newcard.small .shape { height: 56px; transform: scale(.7); transform-origin: left bottom; }
+
+/* selected house colour */
+.swatches .sw.on { outline: 2px solid var(--blue); outline-offset: 2px; }
+.row .swatches { margin: 0; }
+.othersbtn { align-self: flex-start; }
+/* keep tiles inside the left panel: long names wrap instead of pushing the grid wider than the panel */
+.grid2 > *, .grid3 > * { min-width: 0; }
+.tile { white-space: normal; overflow-wrap: anywhere; }
+.row .seg button { padding: 6px 4px; min-width: 0; }

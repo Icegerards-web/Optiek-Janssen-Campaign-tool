@@ -1490,6 +1490,22 @@ function icon(n, size = 18) {
 }
 // Mark a control (or a list of controls) as "Pro only": hidden in Simple mode
 function P(n) { (Array.isArray(n) ? n : [n]).forEach((x) => x && x.classList && x.classList.add('pro-only')); return n; }
+/* "More options" fold-out. In simple mode its contents stay folded away behind one button, so the
+ * panel only shows the basics. In "All options" (Pro) mode the button is hidden and everything is
+ * simply shown. Which fold-outs are open is remembered by name while the tool is open, because the
+ * panel is rebuilt every time you click something. */
+const openMores = new Set();
+function moreBox(key, label, ...kids) {
+  const box = el('div', { class: 'more' + (openMores.has(key) ? ' open' : '') });
+  const btn = el('button', { class: 'more-toggle', type: 'button', 'aria-expanded': String(openMores.has(key)) },
+    el('span', { class: 'chev', 'aria-hidden': 'true' }, '›'), el('span', {}, label));
+  btn.addEventListener('click', () => {
+    const on = box.classList.toggle('open'); btn.setAttribute('aria-expanded', String(on));
+    if (on) openMores.add(key); else openMores.delete(key);
+  });
+  box.append(btn, el('div', { class: 'more-body' }, ...kids));
+  return box;
+}
 const fmtDate = (s, o = { day: 'numeric', month: 'short' }) => { if (!s) return ''; const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(LANG === 'nl' ? 'nl-NL' : 'en-GB', o); };
 
 /* ============================== UI: panels ============================== */
@@ -1528,11 +1544,12 @@ function colorCtl(obj, key, after) {
   const set = (v) => { obj[key] = v; c.value = v; t.value = v; after && after(v); onEdit(); };
   c.addEventListener('input', () => set(c.value));
   t.addEventListener('change', () => { if (/^#[0-9a-f]{6}$/i.test(t.value)) set(t.value); });
-  const sw = el('div', { class: 'swatches' }, SWATCHES.map((s) => el('span', { class: 'sw', style: `background:${s}`, title: s, onclick: () => set(s) })));
-  return [row('', c, t), sw];
+  const sw = el('div', { class: 'swatches' }, SWATCHES.map((s) => el('span', { class: 'sw' + (String(obj[key]).toUpperCase() === s.toUpperCase() ? ' on' : ''), style: `background:${s}`, title: s, onclick: () => { set(s); sw.querySelectorAll('.sw').forEach((x) => x.classList.toggle('on', x.title === s)); } })));
+  // The house-style colours are always shown. Picking any other colour (picker + #code) is for All options.
+  return [row('', sw), P(row('', c, t))];
 }
 function colorRow(label, obj, key, after) {
-  const [r, sw] = colorCtl(obj, key, after); r.querySelector('label').textContent = label; return [r, sw];
+  const [r, own] = colorCtl(obj, key, after); r.querySelector('label').textContent = label; return [r, own];
 }
 function selectCtl(obj, key, options, after) {
   const s = el('select', {}, options.map(([v, l]) => el('option', { value: v }, l)));
@@ -1577,7 +1594,7 @@ function fillEditor(owner, key, title = 'Color') {
       if (f.stops.length > 2) stopsRow.append(el('button', { class: 'icon', title: 'Remove last color', onclick: () => { f.stops.pop(); spread(f); build(); onEdit(); } }, '−'));
       box.append(P(el('div', { class: 'row' }, el('label', {}, 'Colors'), stopsRow)));
       if (f.type === 'linear') box.append(P(row('Direction', ...rangeCtl(f, 'angle', 0, 360, 1))));
-      box.append(el('p', { class: 'hint simple-only' }, 'This is a gradient. Click a block above to change it, or turn on Pro mode to edit the colours.'));
+      box.append(el('p', { class: 'hint simple-only' }, 'This is a gradient. Click a block above to change it, or turn on All options to edit the colours.'));
     }
   };
   build();
@@ -1603,15 +1620,16 @@ function shadowEditor(sh, title = 'Drop shadow') {
 function simpleSize(e) {
   const base = { w: e.w, h: e.h, size: e.size, cx: e.x + e.w / 2, cy: e.y + e.h / 2 };
   const o = { k: 100 };
-  const box = el('div', { class: 'section simple-only' }, el('h3', {}, 'Size & position'));
-  box.append(row('Size', ...rangeCtl(o, 'k', 10, 300, 1, { after: (v) => {
+  const box = el('div', { class: 'section simple-only' }, el('h3', {}, e.type === 'text' ? 'Position' : 'Size & position'));
+  // a text already has its own Size slider (the letter size) higher up, so no second one here
+  if (e.type !== 'text') box.append(row('Size', ...rangeCtl(o, 'k', 10, 300, 1, { after: (v) => {
     const k = v / 100; e.w = base.w * k; e.h = base.h * k; if (e.type === 'text') e.size = base.size * k;
     e.x = base.cx - e.w / 2; e.y = base.cy - e.h / 2;
   } })));
   box.append(el('div', { class: 'btnrow' },
     el('button', { onclick: () => centerOnPage(e, 'x') }, '↔ Center'),
     el('button', { onclick: () => centerOnPage(e, 'y') }, '↕ Center')));
-  box.append(el('p', { class: 'hint' }, 'Tip: you can also drag the item, and pull the corners to resize it.'));
+  box.append(el('p', { class: 'hint' }, 'Tip: you can also drag it on the page.'));
   return box;
 }
 function geometrySection(e) {
@@ -1647,9 +1665,9 @@ function propHead(ic, title, sub) {
   return el('div', { class: 'prophead' }, el('span', { class: 'ic' }, icon(ic, 18)), el('div', {}, el('b', {}, title), el('small', {}, sub)));
 }
 function proCard() {
-  return el('div', { class: 'procard simple-only' }, el('b', {}, 'Need more control?'),
-    el('span', {}, 'Pro mode adds layers, exact positions, rotation, gradients, outlines and detailed shadows.'),
-    el('button', { onclick: () => setPro(true) }, 'Turn on Pro mode'));
+  return el('div', { class: 'procard simple-only' }, el('b', {}, 'Missing something?'),
+    el('span', {}, '"All options" (top right) also shows layers, exact positions, own colours and other detailed settings.'),
+    el('button', { onclick: () => setPro(true) }, 'Show all options'));
 }
 const STATUS_LABELS = [['todo', 'To do'], ['ready', 'Ready'], ['posted', 'Posted']];
 function planningSection(page) {
@@ -1698,7 +1716,8 @@ function renderProps() {
     box.append(propHead('page', 'Page', `${page.w} × ${page.h} px`));
     const nm = el('input', { type: 'text', value: page.name, 'data-noi18n': '' });
     nm.addEventListener('input', () => { page.name = nm.value; commitSoon(); renderPagesSoon(); });
-    box.append(row('Name', nm));
+    box.append(el('p', { class: 'hint simple-only', style: 'margin:0 0 10px' }, 'Click a text or photo in the design to change it.'));
+    box.append(P(row('Name', nm)));
     box.append(...colorRow('Background', page, 'bg'));
     box.append(planningSection(page));
     if (page.reel) box.append(reelSection(page));
@@ -1710,7 +1729,7 @@ function renderProps() {
         el('button', { onclick: () => setSlides(page.slices + 1) }, '+ Add slide')));
       box.append(cs);
     }
-    box.append(el('p', { class: 'hint', style: 'margin-top:14px' }, 'Click something in the design to change it.'));
+    box.append(el('p', { class: 'hint pro-only', style: 'margin-top:14px' }, 'Click something in the design to change it.'));
     box.append(proCard());
     return;
   }
@@ -1729,24 +1748,27 @@ function renderProps() {
         ['Body', { font: 'Barlow Condensed', weight: 600, italic: false, fill: { type: 'solid', color: BRAND.navy }, upper: false, letterSpacing: 0, lineHeight: 1.3 }],
         ['Sale', { font: 'Montserrat', weight: 800, italic: false, fill: clone(FILL_PRESETS.sky), upper: true, letterSpacing: 0, lineHeight: 1 }]]
         .map(([n, st]) => el('button', { title: 'Apply this house style', onclick: () => { Object.assign(e, clone(st)); onEdit(); renderProps(); } }, n))));
-    const fam = FONTS.find((f) => f.family === e.font) || FONTS[0];
-    box.append(row('Font', selectCtl(e, 'font', FONTS.map((f) => [f.family, f.family]), (v) => {
-      const f = FONTS.find((x) => x.family === v); if (!f.weights.includes(e.weight)) e.weight = f.weights.reduce((a, b) => (Math.abs(b - e.weight) < Math.abs(a - e.weight) ? b : a));
-      if (e.italic && !f.italics.includes(e.weight)) e.italic = false; renderProps();
-    })));
-    box.append(el('p', { class: 'hint', style: 'margin:-4px 0 8px 94px' }, 'Good for ' + fam.note));
-    const wnames = { 100: 'Thin', 200: 'Extra light', 300: 'Light', 400: 'Regular', 500: 'Medium', 600: 'Semi bold', 700: 'Bold', 800: 'Extra bold', 900: 'Black' };
-    box.append(row('Weight', selectCtl(e, 'weight', fam.weights.map((w) => [w, wnames[w]]), () => renderProps())));
-    if (fam.italics.length) box.append(P(row('', checkCtl(e, 'italic', fam.italics.includes(e.weight) ? 'Italic' : 'Italic (not for this weight)'))));
     box.append(row('Size', ...rangeCtl(e, 'size', 8, 600, 1)));
     const al = el('div', { class: 'btnrow', style: 'margin:0;flex:1' }, ['left', 'center', 'right'].map((a) =>
       el('button', { class: e.align === a ? 'on' : '', onclick: () => { e.align = a; onEdit(); renderProps(); } }, { left: 'Left', center: 'Center', right: 'Right' }[a])));
     box.append(row('Align', al));
-    box.append(P(row('Line height', ...rangeCtl(e, 'lineHeight', 0.7, 2.5, 0.01))));
-    box.append(P(row('Spacing', ...rangeCtl(e, 'letterSpacing', -10, 40, 0.5))));
-    box.append(P(row('', checkCtl(e, 'upper', 'ALL CAPS'))));
     box.append(fillEditor(e, 'fill', 'Text color'));
-    box.append(shadowEditor(e.shadow));
+    const fam = FONTS.find((f) => f.family === e.font) || FONTS[0];
+    const mt = moreBox('text', 'More text options');
+    const mb = mt.querySelector('.more-body');
+    mb.append(row('Font', selectCtl(e, 'font', FONTS.map((f) => [f.family, f.family]), (v) => {
+      const f = FONTS.find((x) => x.family === v); if (!f.weights.includes(e.weight)) e.weight = f.weights.reduce((a, b) => (Math.abs(b - e.weight) < Math.abs(a - e.weight) ? b : a));
+      if (e.italic && !f.italics.includes(e.weight)) e.italic = false; renderProps();
+    })));
+    mb.append(el('p', { class: 'hint', style: 'margin:-4px 0 8px 94px' }, 'Good for ' + fam.note));
+    const wnames = { 100: 'Thin', 200: 'Extra light', 300: 'Light', 400: 'Regular', 500: 'Medium', 600: 'Semi bold', 700: 'Bold', 800: 'Extra bold', 900: 'Black' };
+    mb.append(row('Weight', selectCtl(e, 'weight', fam.weights.map((w) => [w, wnames[w]]), () => renderProps())));
+    if (fam.italics.length) mb.append(P(row('', checkCtl(e, 'italic', fam.italics.includes(e.weight) ? 'Italic' : 'Italic (not for this weight)'))));
+    mb.append(P(row('Line height', ...rangeCtl(e, 'lineHeight', 0.7, 2.5, 0.01))));
+    mb.append(P(row('Spacing', ...rangeCtl(e, 'letterSpacing', -10, 40, 0.5))));
+    mb.append(P(row('', checkCtl(e, 'upper', 'ALL CAPS'))));
+    mb.append(shadowEditor(e.shadow));
+    box.append(mt);
     const ob = P(el('div', { class: 'section' }));
     const obody = el('div');
     const bo = () => { obody.innerHTML = ''; if (e.stroke.on) { obody.append(...colorRow('Color', e.stroke, 'color')); obody.append(row('Thickness', ...rangeCtl(e.stroke, 'width', 0, 40, 0.5))); } };
@@ -1815,16 +1837,19 @@ function renderProps() {
     box.append(P(el('p', { class: 'hint', style: 'margin:-2px 0 8px 94px' }, '"Waves" = how many S-curves in a row. Use more for carousels so the curve flows across all slides.')));
     box.append(P(row('', checkCtl(e, 'flip', 'Mirror left ↔ right'))));
     const fillObj = { v: e.fill === 'none' ? '#FFFFFF' : e.fill };
-    box.append(el('h3', {}, 'Fill'));
-    box.append(row('', checkCtl({ get on() { return e.fill !== 'none'; }, set on(v) { e.fill = v ? fillObj.v : 'none'; } }, 'on', 'Fill the area (uncheck for just a golden line)', () => renderProps())));
-    if (e.fill !== 'none') box.append(...colorRow('Fill color', e, 'fill'));
+    const mw = moreBox('wave', 'More wave options');
+    const wb = mw.querySelector('.more-body');
+    box.append(mw);
+    wb.append(el('h3', {}, 'Fill'));
+    wb.append(row('', checkCtl({ get on() { return e.fill !== 'none'; }, set on(v) { e.fill = v ? fillObj.v : 'none'; } }, 'on', 'Fill the area (uncheck for just a golden line)', () => renderProps())));
+    if (e.fill !== 'none') wb.append(...colorRow('Fill color', e, 'fill'));
     const eb = el('div', { class: 'section' });
     eb.append(el('h3', {}, 'Golden edge'), checkCtl(e, 'edge', 'Show edge', () => renderProps()));
     if (e.edge) {
       eb.append(el('div', { style: 'height:8px' }), row('Thickness', ...rangeCtl(e, 'thickness', 0, 0.08, 0.001)));
       eb.append(P(fillEditor(e, 'edgeFill', 'Edge color')));
     }
-    box.append(eb);
+    wb.append(eb);
     box.append(P(shadowEditor(e.shadow, 'Shadow under edge')));
     box.append(P(el('div', { class: 'section' }, el('h3', {}, 'Opacity'), row('Opacity', ...rangeCtl(e, 'opacity', 0, 1, 0.01)))));
   } else { box.append(simpleSize(e)); box.append(geometrySection(e)); }
@@ -1909,7 +1934,7 @@ function guideSteps() {
     { k: 'templates', label: 'Template', done: p.elements.length > 0, next: 'Pick a template below. You can always change it later.' },
     { k: 'photos', label: 'Photo', done: p.elements.some((e) => e.type === 'image' && e.imgId && !e.imgId.startsWith('__')), next: 'Drag a photo from your computer onto the photo in the design, or open Photos.' },
     { k: 'text', label: 'Text', done: !!p.textEdited || !p.elements.some((e) => e.type === 'text'), next: 'Click a text in the design and type your own words on the right.' },
-    { k: 'export', label: 'Export', done: !!p.exported, next: 'All set? Click Export at the top right to download the image.' },
+    { k: 'export', label: 'Download', done: !!p.exported, next: 'All set? Click Download at the top right to save the picture.' },
   ];
 }
 function renderGuide() {
@@ -1929,16 +1954,28 @@ const renderGuideSoon = debounce(renderGuide, 300);
 
 /* ---------- Tool rail ---------- */
 let tool = 'templates';
-const TOOL_TITLES = { caption: 'Caption', templates: 'Templates', photos: 'Photos', text: 'Text', shapes: 'Shapes & waves', format: 'Size', layers: 'Layers', help: 'Help' };
+const TOOL_TITLES = { caption: 'Caption', templates: 'Templates', photos: 'Photos', text: 'Text', shapes: 'Shapes & waves', format: 'Size', layers: 'Layers', help: 'Help', more: 'More' };
+/* In simple mode the rail only shows the main steps. Shapes & waves and Size live under "More",
+ * which is just a small panel with buttons to those same tools. */
+function renderMore() {
+  const box = $('#tab-more'); if (!box) return; box.innerHTML = '';
+  box.append(el('p', { class: 'hint' }, 'Extra tools. You don\'t need these for a normal post.'));
+  const item = (t, ic, title, sub) => el('button', { class: 'moreitem', onclick: () => setTool(t) }, el('span', { class: 'ic' }, icon(ic, 20)), el('span', {}, el('b', {}, title), el('small', {}, sub)));
+  box.append(item('shapes', 'shape', 'Shapes & waves', 'Circles, badges, gold lines and the house-style wave'));
+  box.append(item('format', 'page', 'Size', 'Change the size, or make a story or flyer of this design'));
+}
 function setTool(t) {
   if (t === 'layers' && !document.body.classList.contains('pro')) t = 'templates';
+  if (t === 'more' && document.body.classList.contains('pro')) t = 'shapes';
   tool = t;
-  document.querySelectorAll('.rail button[data-tool]').forEach((b) => b.classList.toggle('active', b.dataset.tool === t));
+  const simple = !document.body.classList.contains('pro');
+  document.querySelectorAll('.rail button[data-tool]').forEach((b) => b.classList.toggle('active', b.dataset.tool === t || (simple && b.dataset.tool === 'more' && (t === 'shapes' || t === 'format'))));
   document.querySelectorAll('aside.left .tabpane').forEach((p) => p.classList.toggle('hidden', p.id !== 'tab-' + t));
   $('#panelTitle').textContent = T(TOOL_TITLES[t]);
   if (t === 'layers') renderLayers();
   if (t === 'format') renderFormats();
   if (t === 'caption' && window.Captions) Captions.render();
+  if (t === 'more') renderMore();
 }
 
 /* ---------- Templates ---------- */
@@ -2049,14 +2086,15 @@ function renderAdd() {
   box.append(el('div', { class: 'drop', onclick: () => pickPhotoFor(undefined) }, el('b', {}, 'Upload photos'), el('br'), 'click here, or drag files onto the design'));
   box.append(el('div', { class: 'photos', id: 'photoLib' }));
   box.append(el('p', { class: 'hint' }, 'Click a photo to put it in the selected frame (or add it). You can also drag it onto a frame.'));
-  box.append(el('button', { class: 'block', onclick: () => { const p = cur(); addElement(mkImage(null, { x: p.w * 0.2, y: p.h * 0.2, w: p.w * 0.6, h: p.w * 0.6, mask: 'rounded' })); } }, '+ Empty photo frame'));
   box.append(el('div', { id: 'inboxBox' }));
-  box.append(batchBox());
   if (window.Inbox) Inbox.render();
   box.append(el('h3', {}, 'Logo'));
   box.append(el('div', { class: 'grid2' },
     el('button', { class: 'tile', onclick: () => addLogo('__logo') }, el('img', { src: OJ_ASSETS.logo, alt: '', style: 'height:40px' }), 'Blue logo'),
     el('button', { class: 'tile', style: 'background:#235A96;border-color:#235A96', onclick: () => addLogo('__logoWhite') }, el('img', { src: OJ_ASSETS.logoWhite, alt: '', style: 'height:40px' }), el('span', { style: 'color:#fff' }, 'White logo'))));
+  box.append(moreBox('photos', 'More photo options',
+    el('button', { class: 'block', onclick: () => { const p = cur(); addElement(mkImage(null, { x: p.w * 0.2, y: p.h * 0.2, w: p.w * 0.6, h: p.w * 0.6, mask: 'rounded' })); } }, '+ Empty photo frame'),
+    batchBox()));
 
   // Text
   box = $('#tab-text'); box.innerHTML = '';
@@ -2241,14 +2279,22 @@ function renderPages() {
       p.postDate ? el('span', { class: 'when' + (p.status === 'ready' ? ' ready' : ''), title: T('Planned for') + ' ' + fmtDate(p.postDate, { day: 'numeric', month: 'long' }) }, fmtDate(p.postDate)) : null));
   });
   bar.append(el('button', { class: 'addsize', title: 'Make this design in another size (story, flyer, ...)', onclick: () => setTool('format') }, icon('plus', 16), 'Same design, other size'));
-  bar.append(el('div', { class: 'pgbtns' },
+  const pageMenu = el('div', { class: 'popover up hidden', id: 'pageMenu' });
+  bar.append(el('div', { class: 'popwrap simple-only', style: 'align-self:center' },
+    el('button', { class: 'pgmore', title: 'Add, copy or delete a page', onclick: (ev) => { ev.stopPropagation(); const was = pageMenu.classList.contains('hidden'); document.querySelectorAll('.popover').forEach((x) => x.classList.add('hidden')); pageMenu.classList.toggle('hidden', !was); if (was) { const r = ev.currentTarget.getBoundingClientRect(); pageMenu.style.left = Math.max(8, Math.min(r.left, innerWidth - 240)) + 'px'; pageMenu.style.bottom = (innerHeight - r.top + 8) + 'px'; } } }, 'Page', ' ⋯'),
+    pageMenu));
+  bar.append(el('div', { class: 'pgbtns pro-only' },
     el('button', { title: 'Add an empty page in the same format', onclick: () => { const p = cur(); const np = newPage(p.w, p.h, 'frame'); np.name = T('Page') + ' ' + (state.pages.length + 1); state.pages.splice(state.current + 1, 0, np); switchPage(state.current + 1); } }, '+ New page'),
     el('button', { title: 'Duplicate this page', onclick: () => { const p = clone(cur()); p.id = uid('p'); p.elements.forEach((e) => (e.id = uid())); p.name += ' ' + T('copy'); state.pages.splice(state.current + 1, 0, p); switchPage(state.current + 1); } }, 'Duplicate')));
-  bar.append(el('div', { class: 'pgbtns' },
+  // The same three actions go in the simple-mode "Page ⋯" menu (copied, so both stay in sync)
+  bar.lastChild.querySelectorAll('button').forEach((b) => pageMenu.append(el('button', { class: 'menu-btn', onclick: () => { pageMenu.classList.add('hidden'); b.click(); } }, b.textContent)));
+  bar.append(el('div', { class: 'pgbtns pro-only' },
     el('button', { class: 'danger', title: 'Delete this page', onclick: () => {
       if (state.pages.length === 1) return toast('A campaign needs at least one page');
       state.pages.splice(state.current, 1); switchPage(Math.max(0, state.current - 1)); toast('Page deleted (Ctrl+Z to undo)');
     } }, 'Delete page')));
+  const del = bar.lastChild.querySelector('button');
+  pageMenu.append(el('hr'), el('button', { class: 'menu-btn danger', onclick: () => { pageMenu.classList.add('hidden'); del.click(); } }, 'Delete page'));
   refreshThumbs();
 }
 const refreshThumbs = debounce(() => {
@@ -2261,12 +2307,13 @@ const refreshThumbs = debounce(() => {
 /* ============================== Start screen ============================== */
 const NEW_TYPES = [
   { k: 'post', t: 'Instagram post', s: 'Feed, 3:4', w: 2160, h: 2880, shape: [[63, 84]] },
-  { k: 'square', t: 'Square post', s: 'Instagram / Facebook, 1:1', w: 1080, h: 1080, shape: [[72, 72]] },
-  { k: 'story', t: 'Story / Reel', s: 'Instagram, TikTok, 9:16', w: 1080, h: 1920, shape: [[47, 84]] },
+  { k: 'story', t: 'Story', s: 'Instagram / Facebook, 9:16', w: 1080, h: 1920, shape: [[47, 84]] },
   { k: 'reel', t: 'Reel', s: 'Cover + text for your video', w: 1080, h: 1920, reel: true, shape: [[47, 84]] },
-  { k: 'carousel', t: 'Carousel', s: '2–10 slides, one flowing wave', w: 2160, h: 2880, carousel: 4, shape: [[36, 48], [36, 48], [36, 48]] },
   { k: 'a5', t: 'Flyer / poster', s: 'A5, print quality', w: 1748, h: 2480, print: true, shape: [[59, 84]] },
-  { k: 'custom', t: 'Custom size', s: 'Pixels or millimetres', w: 2160, h: 2880, custom: true },
+  // shown under "Other sizes"
+  { k: 'carousel', t: 'Carousel', s: '2–10 slides, one flowing wave', w: 2160, h: 2880, carousel: 4, more: true, shape: [[36, 48], [36, 48], [36, 48]] },
+  { k: 'square', t: 'Square post', s: 'Instagram / Facebook, 1:1', w: 1080, h: 1080, more: true, shape: [[72, 72]] },
+  { k: 'custom', t: 'Custom size', s: 'Pixels or millimetres', w: 2160, h: 2880, more: true, custom: true },
 ];
 function relTime(ts) {
   const d = new Date(ts), now = new Date();
@@ -2290,6 +2337,7 @@ async function newProject(o) {
   showView('design'); setTool(o.custom ? 'format' : 'templates');
   await Projects.saveCurrent();
 }
+let homeOthers = false;
 function renderHome() {
   const root = $('#view-home'); root.innerHTML = '';
   const h = new Date().getHours();
@@ -2301,13 +2349,16 @@ function renderHome() {
   main.append(hero);
   main.append(el('div', { id: 'sharedBanner', class: 'sharedbanner hidden' }));
   main.append(el('div', { id: 'updateBanner', class: 'sharedbanner hidden' }));
-  const grid = el('section', { class: 'newgrid', 'aria-label': 'New design' });
-  for (const t of NEW_TYPES) {
+  const card = (t) => {
     const shape = t.custom ? el('span', { class: 'shape', style: 'align-items:center;color:var(--muted)' }, icon('plus', 34))
       : el('span', { class: 'shape' + (t.print ? ' print' : '') + (t.reel ? ' reel' : '') }, t.shape.map(([w, hh]) => el('span', { style: `width:${w}px;height:${hh}px` })));
-    grid.append(el('button', { class: 'newcard' + (t.custom ? ' dashed' : ''), onclick: () => newProject(t) }, shape, el('span', {}, el('span', { class: 't' }, t.t), el('span', { class: 's' }, t.s))));
-  }
+    return el('button', { class: 'newcard' + (t.custom ? ' dashed' : '') + (t.more ? ' small' : ''), onclick: () => newProject(t) }, shape, el('span', {}, el('span', { class: 't' }, t.t), el('span', { class: 's' }, t.s)));
+  };
+  const grid = el('section', { class: 'newgrid main4', 'aria-label': 'New design' }, NEW_TYPES.filter((t) => !t.more).map(card));
   main.append(grid);
+  const others = el('section', { class: 'newgrid others' + (homeOthers ? '' : ' hidden'), 'aria-label': 'Other sizes' }, NEW_TYPES.filter((t) => t.more).map(card));
+  const ob = el('button', { class: 'link othersbtn', 'aria-expanded': String(homeOthers), onclick: () => { homeOthers = !homeOthers; others.classList.toggle('hidden', !homeOthers); ob.setAttribute('aria-expanded', String(homeOthers)); ob.firstChild.textContent = homeOthers ? '− ' : '+ '; } }, homeOthers ? '− ' : '+ ', el('span', {}, 'Other sizes: carousel, square, custom size'));
+  main.append(ob, others);
   const rec = el('section', { class: 'home-sec' });
   rec.append(el('h2', {}, el('span', {}, 'Continue where you left off')));
   const list = Projects.sorted();
@@ -2376,7 +2427,9 @@ function setPro(on, silent) {
   try { localStorage.setItem('oj-pro', on ? '1' : '0'); } catch (_) { /* */ }
   if (!on && tool === 'layers') setTool('templates');
   renderProps(); renderGuide(); renderTemplates();
-  if (on && !silent) toast('Pro mode on: layers and all detailed settings are now visible');
+  if (on && !silent) toast('All options on: layers and all detailed settings are now visible');
+  if (!on && (tool === 'shapes' || tool === 'format')) setTool(tool); // re-highlight "More"
+  if (on && tool === 'more') setTool('shapes');
 }
 function setTheme(t) {
   document.documentElement.setAttribute('data-theme', t);
@@ -2400,6 +2453,9 @@ function wireUI() {
   $('#projName').addEventListener('input', (ev) => { state.name = ev.target.value; state.pristine = false; autosave(); });
   const pop = (btn, menu) => { $(btn).onclick = (ev) => { ev.stopPropagation(); const m = $(menu); const was = m.classList.contains('hidden'); document.querySelectorAll('.popover').forEach((p) => p.classList.add('hidden')); m.classList.toggle('hidden', !was); }; };
   pop('#btnExport', '#exportMenu'); pop('#btnSettings', '#settingsMenu');
+  $('#expMore .more-toggle').onclick = (ev) => { const on = $('#expMore').classList.toggle('open'); ev.currentTarget.setAttribute('aria-expanded', String(on)); };
+  // "Download all pages" only makes sense when the campaign has more than one page
+  $('#btnExport').addEventListener('click', () => $('#btnExportAll').classList.toggle('hidden', state.pages.length < 2 && !document.body.classList.contains('pro')));
   document.addEventListener('click', (ev) => { if (!ev.target.closest('.popwrap')) document.querySelectorAll('.popover').forEach((p) => p.classList.add('hidden')); });
   $('#btnExport').addEventListener('click', () => {
     const p = cur(), note = $('#expNote'); if (!p || !note) return;

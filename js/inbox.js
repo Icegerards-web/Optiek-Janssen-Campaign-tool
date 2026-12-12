@@ -67,6 +67,7 @@ const Inbox = (() => {
     box.innerHTML = '';
     const sec = el('div', { class: 'section inbox' });
     if (!connected || !(window.Shared && Shared.connected())) {
+      sec.classList.add('pro-only'); // nothing to show yet: keep the simple screen calm
       sec.append(el('h3', {}, 'Photo inbox'), el('p', { class: 'hint' }, 'Connect a shared folder (☰ menu) and save photos from your phone in its "Foto\'s" folder. They then appear here by themselves.'));
       box.append(sec); return;
     }

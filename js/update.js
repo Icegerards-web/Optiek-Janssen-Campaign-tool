@@ -135,6 +135,8 @@ const Updater = (() => {
   }
   function render() {
     const m = document.getElementById('updateMenu'); if (m) m.replaceChildren(panel());
+    // The Updates section in the ☰ menu is folded; open it by itself when there is something to do
+    const sec = document.getElementById('updateSec'); if (sec && (status === 'available' || status === 'installing')) sec.open = true;
     const b = document.getElementById('updateBanner');
     if (b) {
       b.replaceChildren();
