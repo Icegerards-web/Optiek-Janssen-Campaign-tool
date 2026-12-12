@@ -15,13 +15,21 @@ const theme = z.enum(Object.keys(THEMES));
 
 const ok = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data, null, 1) }] });
 const fail = (e) => ({ isError: true, content: [{ type: 'text', text: String(e.message || e) }] });
-const wrap = (fn) => async (args) => { try { return ok(await fn(args || {})); } catch (e) { return fail(e); } };
+
 
 const READ = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 const DELETE = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
 
+const OFF = 'The ChatGPT connection is switched off in the campaign tool. To switch it on: open the tool, ☰ menu → AI → tick "ChatGPT connection (MCP)". Tell the user this; do not retry.';
+
 export function registerTools(server, store) {
+  const wrap = (fn) => async (args) => {
+    try {
+      if (!(await store.allowed())) return fail(new Error(OFF));
+      return ok(await fn(args || {}));
+    } catch (e) { return fail(e); }
+  };
   server.registerTool('get_overview', {
     title: 'Overview of the campaign tool',
     description: 'Start here. Returns today\'s date, the Optiek Janssen brand guide (tone, audience, colours, calls to action), the allowed channels/themes/statuses, the hashtag sets, and what is coming up in the next 14 days (campaigns, Reels, dated designs and open to-dos).',

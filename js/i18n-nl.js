@@ -496,5 +496,11 @@ Object.assign(NL, {
   'Could not do it': 'Lukte niet',
   'Added to the planner': 'Toegevoegd aan de planner', 'Reel planned': 'Reel gepland', 'Planner item changed': 'Planner-item aangepast',
   'Removed from the planner': 'Uit de planner verwijderd', 'Added to the to-do list': 'Toegevoegd aan de to-dolijst', 'To-do changed': 'To-do aangepast',
+  'AI assistant (chat window)': 'AI-assistent (chatvenster)', 'ChatGPT connection (MCP)': 'ChatGPT-koppeling (MCP)',
+  'Shows the chat button at the top. Needs an OpenAI API key (pay per use). Only on this computer.': 'Toont de chatknop bovenaan. Heeft een OpenAI API-sleutel nodig (betalen per gebruik). Alleen op deze computer.',
+  'Lets ChatGPT read and change the planner through the helper in the mcp-server folder. Applies to every computer.': 'Laat ChatGPT de planner lezen en aanpassen via het hulpprogramma in de map mcp-server. Geldt voor alle computers.',
+  'Needs the shared folder (above). See mcp-server/README.md.': 'Heeft de gedeelde map nodig (hierboven). Zie mcp-server/README.md.',
+  'ChatGPT may now use the tool': 'ChatGPT mag de tool nu gebruiken', 'ChatGPT connection switched off': 'ChatGPT-koppeling uitgezet',
+  'Could not save the setting in the shared folder': 'De instelling kon niet in de gedeelde map worden opgeslagen',
   'Hashtag set saved': 'Hashtagset opgeslagen', 'Caption filled in': 'Bijschrift ingevuld', 'Text on the page changed': 'Tekst op de pagina aangepast',
 });

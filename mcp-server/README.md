@@ -41,7 +41,11 @@ ChatGPT runs on OpenAI's computers, not on yours, so it can't see `localhost`. A
 Your ChatGPT address is the tunnel address plus the `/mcp/<secret>` part from step 1, for example:
 `https://oj-campagnes.ngrok-free.app/mcp/Xy3k…`
 
-## Step 3: add it to ChatGPT
+## Step 3: switch it on in the tool
+
+In the campaign tool, open **☰ menu → AI** and tick **ChatGPT connection (MCP)**. Until then the helper refuses every request, even with the right address. Untick it any time to cut ChatGPT off straight away, on all computers. (This needs the shared folder to be connected.)
+
+## Step 4: add it to ChatGPT
 
 On **chatgpt.com in a browser** (not the phone app):
 
@@ -94,6 +98,7 @@ Run `npm install` in this folder once first (or start `start-windows.bat` once).
 - **Safe writing.** The helper writes to a temporary file first and then renames it over the real one. Renaming is one single step for the computer, so the browser never reads a half-written file. Changes are done one at a time so two quick requests can't overwrite each other.
 - **Deleting** works like in the tool: the item is removed and its id goes on a "deleted" list with the time, so the other computers remove it too.
 - **The tunnel** is a program on your computer that keeps a connection open *to* ngrok or Cloudflare. When ChatGPT calls the public address, they pass the request back through that connection. So nothing has to be opened in your router or firewall, and the helper itself only listens on your own computer (`127.0.0.1`).
+- **The on/off switch** in the tool writes `ai-settings.json` into the shared folder. The helper reads it before every tool call, so switching off works immediately and doesn't need a restart.
 - **The secret in the address** is a random code of 32 characters. A request without exactly that code gets "not found", as if there's nothing there.
 
 ## Files

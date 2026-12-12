@@ -35,6 +35,10 @@ try {
   await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp/${secret}`)));
   const call = async (name, args = {}) => { const r = await client.callTool({ name, arguments: args }); if (r.isError) throw new Error(r.content[0].text); return JSON.parse(r.content[0].text); };
 
+  const off = await client.callTool({ name: 'list_plan', arguments: {} });
+  assert.ok(off.isError && off.content[0].text.includes('switched off'), 'tools must refuse until the switch in the tool is on');
+  fs.writeFileSync(path.join(dir, 'ai-settings.json'), JSON.stringify({ chatgpt: true, updated: Date.now() }));
+
   const { tools } = await client.listTools();
   console.log('tools:', tools.map((t) => t.name).join(', '));
 
@@ -67,6 +71,8 @@ try {
   assert.equal(file.todos.find((x) => x.id === 't1').photo, 'data:image/jpeg;base64,AAAA');
   assert.ok(file.todos.find((x) => x.id === td.id).updated > t0);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'captions.json'), 'utf8')).sets.length, 2);
+  fs.writeFileSync(path.join(dir, 'ai-settings.json'), JSON.stringify({ chatgpt: false, updated: Date.now() }));
+  assert.ok((await client.callTool({ name: 'add_todo', arguments: { title: 'x' } })).isError, 'switching off must work right away');
   console.log('All checks passed');
   await client.close();
 } finally { proc.kill(); }

@@ -100,6 +100,15 @@ export class Store {
     if (!st || !st.isDirectory()) throw new Error(`The shared folder "${this.folder}" was not found. Check the path in config.json.`);
   }
 
+  /* ---------- the on/off switch ----------
+   * The tool's ☰ menu → AI → "ChatGPT connection" writes ai-settings.json into the shared folder.
+   * It's read again before every tool call, so switching it off works right away. Off (or no file
+   * yet) means every tool refuses. */
+  async allowed() {
+    const s = await this.readJSON('ai-settings.json', null).catch(() => null);
+    return !!(s && s.chatgpt);
+  }
+
   /* ---------- planner.json: campaigns, Reels and the to-do list ---------- */
   emptyPlanner() { return { items: [], deleted: {}, todos: [], todosDeleted: {} }; }
   async planner() {

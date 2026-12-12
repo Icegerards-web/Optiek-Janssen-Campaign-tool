@@ -566,3 +566,7 @@ body.reelpage .rail .reel-only { display: flex; }
 .chatsettings label input[type=password], .chatsettings select { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 7px 8px; }
 .chatsettings label.chk { display: inline-flex; }
 .chatsettings ol { padding-left: 18px; }
+#btnChat { display: none; }
+body.ai-chat #btnChat { display: inline-flex; }
+#aiMenu .chk { display: flex; margin: 6px 0 2px; color: var(--text); }
+#aiMenu .hint { margin: 0 0 8px 24px; }

@@ -286,6 +286,49 @@ const Chat = (() => {
     document.body.classList.toggle('chat-open', open);
     if (open && input) setTimeout(() => input.focus(), 50);
   }
-  return { toggle, send };
+
+  /* ---------- the on/off switches (☰ menu → AI) ----------
+   * Chat window: a setting per computer (localStorage). Off hides the chat button; the key stays
+   *   saved unless you remove it.
+   * ChatGPT connection: the helper in mcp-server runs outside the browser, so the browser can't
+   *   switch it off directly. Instead the switch writes a tiny file, ai-settings.json, into the shared
+   *   folder. The helper reads that file before every request and refuses when it says "off". Because
+   *   it's in the shared folder, the switch is the same on every computer. */
+  const AI_FILE = 'ai-settings.json';
+  let chatOn = false, chatgptOn = null; // null = not known yet
+  try { chatOn = localStorage.getItem('oj-ai-chat') === '1'; } catch (_) { /* */ }
+  document.body.classList.toggle('ai-chat', chatOn);
+  function setChat(on) {
+    chatOn = on; document.body.classList.toggle('ai-chat', on);
+    try { localStorage.setItem('oj-ai-chat', on ? '1' : '0'); } catch (_) { /* */ }
+    if (!on && panel && !panel.classList.contains('hidden')) toggle();
+  }
+  async function setChatGPT(on) {
+    try {
+      await Shared.writeSetting(AI_FILE, { chatgpt: on, updated: Date.now() });
+      chatgptOn = on; toast(on ? 'ChatGPT may now use the tool' : 'ChatGPT connection switched off');
+    } catch (_) { toast('Could not save the setting in the shared folder'); }
+    renderMenu();
+  }
+  async function refreshMenu() {
+    if (window.Shared && Shared.connected()) { const s = await Shared.readSetting(AI_FILE).catch(() => null); chatgptOn = !!s?.chatgpt; } else chatgptOn = null;
+    renderMenu();
+  }
+  function renderMenu() {
+    const box = document.getElementById('aiMenu'); if (!box) return;
+    const c1 = el('input', { type: 'checkbox' }); c1.checked = chatOn; c1.addEventListener('change', () => setChat(c1.checked));
+    const shared = window.Shared && Shared.connected();
+    const c2 = el('input', { type: 'checkbox' }); c2.checked = !!chatgptOn; c2.disabled = !shared; c2.addEventListener('change', () => setChatGPT(c2.checked));
+    box.replaceChildren(
+      el('label', { class: 'chk' }, c1, ' ', T('AI assistant (chat window)')),
+      el('p', { class: 'hint' }, 'Shows the chat button at the top. Needs an OpenAI API key (pay per use). Only on this computer.'),
+      el('label', { class: 'chk' }, c2, ' ', T('ChatGPT connection (MCP)')),
+      el('p', { class: 'hint' }, shared ? 'Lets ChatGPT read and change the planner through the helper in the mcp-server folder. Applies to every computer.' : 'Needs the shared folder (above). See mcp-server/README.md.'),
+    );
+  }
+  renderMenu();
+  document.getElementById('btnSettings')?.addEventListener('click', () => refreshMenu());
+
+  return { toggle, send, renderMenu };
 })();
 window.Chat = Chat;
