@@ -218,6 +218,7 @@ Object.assign(NL, {
 });
 
 NL_PATTERNS.push(
+  [/^No answer within (\d+) seconds\. Try again, or choose a faster model under ⚙\.$/, (m, n) => `Geen antwoord binnen ${n} seconden. Probeer het opnieuw, of kies onder ⚙ een sneller model.`],
   [/^Saved at (\d+:\d+)$/, 'Opgeslagen om $1'],
   [/^Good for (.*)$/, (m, x) => 'Geschikt voor ' + ({ 'headlines (like "Vakantie!")': 'koppen (zoals "Vakantie!")', 'body text, "BESTE KLANT,"': 'lopende tekst, "BESTE KLANT,"', 'bold sale text ("SALE")': 'vette sale-tekst ("SALE")', 'tall caps': 'hoge hoofdletters', 'elegant serif': 'chique schreefletter', 'handwritten': 'handgeschreven' }[x] || x)],
   [/^Wave \((top|bottom|left|right)\)$/, (m, s) => 'Golf (' + { top: 'boven', bottom: 'onder', left: 'links', right: 'rechts' }[s] + ')'],
@@ -514,5 +515,13 @@ Object.assign(NL, {
   'Untick "remember" on a shared computer: then it\'s forgotten when you close the tool.': 'Vink "onthouden" uit op een gedeelde computer: dan wordt hij vergeten als je de tool sluit.',
   'The list comes from your account. The tool picks a fast, cheap one; a bigger model is smarter but costs more (or runs out of free questions sooner).': 'De lijst komt uit je account. De tool kiest een snel, goedkoop model; een groter model is slimmer maar kost meer (of je gratis vragen zijn eerder op).',
   'Google says: too many questions for now (free limit). Wait a minute and try again.': 'Google meldt: even te veel vragen (gratis limiet). Wacht een minuut en probeer het opnieuw.',
-  'Gemini gave no answer.': 'Gemini gaf geen antwoord.', 'Caption filled in': 'Bijschrift ingevuld', 'Text on the page changed': 'Tekst op de pagina aangepast',
+  'Gemini gave no answer.': 'Gemini gaf geen antwoord.',
+  'Stop': 'Stoppen', 'Stopped.': 'Gestopt.', 'Looking in the tool…': 'Even kijken in de tool…', 'Making the change…': 'Aanpassing maken…',
+  'Could not reach the AI. Check the internet connection.': 'De AI is niet bereikbaar. Controleer de internetverbinding.',
+  'Use on all computers (saved in the shared folder)': 'Op alle computers gebruiken (opgeslagen in de gedeelde map)',
+  'Anyone who can open the shared folder (also on the OneDrive website) can read the key there. That folder is never put on GitHub.': 'Iedereen die de gedeelde map kan openen (ook via de OneDrive-website) kan de sleutel daar lezen. Die map komt nooit op GitHub.',
+  'Connect the shared folder (☰ menu) to use one key on all computers.': 'Koppel de gedeelde map (☰ menu) om één sleutel op alle computers te gebruiken.',
+  'Key removed from this computer and from the shared folder.': 'Sleutel verwijderd van deze computer en uit de gedeelde map.',
+  'The key works and is saved in the shared folder for all computers.': 'De sleutel werkt en staat in de gedeelde map voor alle computers.',
+  'The key works, but it could not be saved in the shared folder.': 'De sleutel werkt, maar kon niet in de gedeelde map worden opgeslagen.', 'Caption filled in': 'Bijschrift ingevuld', 'Text on the page changed': 'Tekst op de pagina aangepast',
 });
