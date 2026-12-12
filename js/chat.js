@@ -4,7 +4,7 @@
  * to-dos and so on, and it does it directly in the tool.
  *
  * How it works:
- *   1. You type a message. The tool sends it to OpenAI's API (the same AI that's behind ChatGPT),
+ *   1. You type a message. The tool sends it to the AI you chose (OpenAI or Google Gemini),
  *      together with a list of "tools" it may use: add_campaign, set_caption, and so on. Each tool
  *      is a name, a description and the inputs it needs.
  *   2. The AI answers either with text, or with "please run tool X with these inputs".
@@ -13,19 +13,38 @@
  *      it answers with text.
  *
  * The API key
- *   The API is paid per use and separate from a ChatGPT Plus subscription. You make a key at
- *   platform.openai.com. The key is only kept in this browser (localStorage) and only sent to
- *   api.openai.com. Nothing else leaves the computer, except what you type and what the AI asks for
+ *   An API is separate from a ChatGPT Plus / Gemini Pro subscription. OpenAI's is paid per use
+ *   (key from platform.openai.com); Gemini has a free tier (key from aistudio.google.com).
+ *   The key is only kept in this browser (localStorage) and only sent to that company. Nothing else leaves the computer, except what you type and what the AI asks for
  *   through the tools (for example the list of planned campaigns).
  */
 'use strict';
 const Chat = (() => {
-  const API = 'https://api.openai.com/v1';
-  const KEY = 'oj-openai-key', MODEL = 'oj-openai-model';
-  // Cheaper "everyday" models first. The list from your account decides what's really available.
-  const PREFERRED = ['gpt-6.2-sol', 'gpt-6-luna', 'gpt-5.6-luna', 'gpt-5.4-mini', 'gpt-5-mini', 'gpt-4.1-mini', 'gpt-4o-mini'];
-  let key = '', model = '', models = [], lastId = null, busy = false, panel = null, log = null, input = null, seePage = null;
-  try { key = localStorage.getItem(KEY) || sessionStorage.getItem(KEY) || ''; model = localStorage.getItem(MODEL) || ''; } catch (_) { /* */ }
+  /* Two AI providers. Each has its own key and model, both stored only in this browser. */
+  const PROVIDERS = {
+    openai: {
+      name: 'OpenAI (ChatGPT)', keyHint: 'sk-…',
+      // Cheaper "everyday" models first. The list from your account decides what's really available.
+      preferred: ['gpt-6.2-sol', 'gpt-6-luna', 'gpt-5.6-luna', 'gpt-5.4-mini', 'gpt-5-mini', 'gpt-4.1-mini', 'gpt-4o-mini'],
+    },
+    gemini: {
+      name: 'Google Gemini', keyHint: 'AIza…',
+      // Flash models are fast and on Google's free tier
+      preferred: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3-flash', 'gemini-2.5-flash'],
+    },
+  };
+  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || sessionStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch (_) { return ''; } return v; };
+  let provider = store('oj-ai-provider') || 'openai';
+  if (!PROVIDERS[provider]) provider = 'openai';
+  const keyName = () => `oj-${provider}-key`, modelName = () => `oj-${provider}-model`;
+  let key = '', model = '', models = [];
+  const loadProvider = () => { key = store(keyName()); model = store(modelName()); models = []; resetChat(); };
+  // Conversation memory: OpenAI keeps it on its side (we only keep the id of the last answer),
+  // for Gemini we keep the whole conversation here and send it each time.
+  let lastId = null, contents = [];
+  function resetChat() { lastId = null; contents = []; }
+  let busy = false, panel = null, log = null, input = null, seePage = null;
+  loadProvider();
 
   /* ---------- the tools the AI may use ---------- */
   const S = (props, required = []) => ({ type: 'object', properties: props, required, additionalProperties: false });
@@ -134,28 +153,47 @@ const Chat = (() => {
     `Today is ${todayS()}. Answer in the language the user writes in (usually Dutch). Keep answers short. After changing something, say in one line what you did.`,
   ].join('\n');
 
-  /* ---------- talking to OpenAI ---------- */
-  async function api(path, body) {
-    const r = await fetch(API + path, {
-      method: body ? 'POST' : 'GET',
-      headers: Object.assign({ Authorization: `Bearer ${key}` }, body ? { 'Content-Type': 'application/json' } : {}),
-      body: body ? JSON.stringify(body) : undefined,
-    });
+  /* ---------- talking to the AI ---------- */
+  async function call(url, opts, which) {
+    const r = await fetch(url, opts);
     const j = await r.json().catch(() => ({}));
     if (!r.ok) {
       const msg = j.error?.message || `HTTP ${r.status}`;
-      if (r.status === 401) throw new Error(T('The API key was not accepted. Check it under ⚙.'));
-      if (r.status === 429) throw new Error(T('OpenAI says: limit reached or no credit left.') + ` (${msg})`);
+      if (r.status === 401 || r.status === 403 || /api key not valid|API_KEY_INVALID/i.test(msg)) throw new Error(T('The API key was not accepted. Check it under ⚙.'));
+      if (r.status === 429) throw new Error(T(which === 'gemini' ? 'Google says: too many questions for now (free limit). Wait a minute and try again.' : 'OpenAI says: limit reached or no credit left.') + ` (${msg})`);
       throw new Error(msg);
     }
     return j;
   }
+  // OpenAI: "Responses" API
+  const OAI = 'https://api.openai.com/v1';
+  const openai = (path, body) => call(OAI + path, {
+    method: body ? 'POST' : 'GET',
+    headers: Object.assign({ Authorization: `Bearer ${key}` }, body ? { 'Content-Type': 'application/json' } : {}),
+    body: body ? JSON.stringify(body) : undefined,
+  }, 'openai');
+  // Gemini: Google's own "generateContent" API. The key goes in a header, not in the address.
+  const GAPI = 'https://generativelanguage.googleapis.com/v1beta';
+  const gemini = (path, body) => call(GAPI + path, {
+    method: body ? 'POST' : 'GET',
+    headers: Object.assign({ 'x-goog-api-key': key }, body ? { 'Content-Type': 'application/json' } : {}),
+    body: body ? JSON.stringify(body) : undefined,
+  }, 'gemini');
+
   async function loadModels() {
-    const j = await api('/models');
-    const ok = (id) => /^(gpt-|o\d)/.test(id) && !/(audio|realtime|tts|transcribe|image|search|embedding|instruct|codex|preview)/.test(id);
-    models = j.data.map((m) => m.id).filter(ok).sort();
-    if (!model || !models.includes(model)) model = PREFERRED.find((m) => models.includes(m)) || models[0] || '';
-    try { localStorage.setItem(MODEL, model); } catch (_) { /* */ }
+    if (provider === 'gemini') {
+      const j = await gemini('/models?pageSize=1000');
+      models = (j.models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent')).map((m) => m.name.replace(/^models\//, ''))
+        .filter((id) => /^gemini-/.test(id) && !/(embedding|image|tts|audio|live|robotics|computer-use)/.test(id)).sort().reverse();
+    } else {
+      const j = await openai('/models');
+      models = j.data.map((m) => m.id).filter((id) => /^(gpt-|o\d)/.test(id) && !/(audio|realtime|tts|transcribe|image|search|embedding|instruct|codex|preview)/.test(id)).sort();
+    }
+    if (!model || !models.includes(model)) {
+      const pref = PROVIDERS[provider].preferred;
+      model = pref.find((m) => models.includes(m)) || (provider === 'gemini' && models.find((m) => /flash/.test(m) && !/lite|preview|exp/.test(m))) || models[0] || '';
+    }
+    store(modelName(), model);
   }
 
   async function send(text) {
@@ -163,37 +201,76 @@ const Chat = (() => {
     if (!key) return renderSettings();
     busy = true; setBusy(true);
     bubble('user', text);
-    const content = [{ type: 'input_text', text }];
-    if (seePage?.checked && cur()) content.push({ type: 'input_image', image_url: pagePicture() });
-    let items = [{ role: 'user', content }];
+    const picture = seePage?.checked && cur() ? pagePicture() : null;
     const thinking = bubble('ai', T('Thinking…')); thinking.classList.add('wait');
     try {
       if (!model) await loadModels();
-      // The loop: ask, run the tools the AI asks for, send the results back, until it answers in text.
-      for (let round = 0; round < 10; round++) {
-        const res = await api('/responses', { model, instructions: instructions(), input: items, tools: toolList(), previous_response_id: lastId || undefined });
-        lastId = res.id;
-        const calls = res.output.filter((o) => o.type === 'function_call');
-        const said = res.output.filter((o) => o.type === 'message').flatMap((m) => m.content).filter((c) => c.type === 'output_text').map((c) => c.text).join('\n').trim();
-        if (!calls.length) { thinking.remove(); bubble('ai', said || '…'); break; }
-        if (round === 9) { thinking.remove(); lastId = null; bubble('err', T('The assistant took too many steps and stopped. Try a smaller question.')); break; }
-        if (said) bubble('ai', said);
-        items = [];
-        for (const call of calls) {
-          let out;
-          try {
-            const t = TOOLS[call.name]; if (!t) throw new Error('Unknown tool');
-            out = await t.run(JSON.parse(call.arguments || '{}'));
-          } catch (e) { out = { error: e.message }; }
-          if (!/^(get|list)_/.test(call.name)) action(call.name, out);
-          items.push({ type: 'function_call_output', call_id: call.call_id, output: JSON.stringify(out) });
-        }
-      }
+      const answer = await (provider === 'gemini' ? askGemini : askOpenAI)(text, picture);
+      thinking.remove(); bubble('ai', answer || '…');
     } catch (e) {
       thinking.remove(); bubble('err', e.message);
-      lastId = null; // start a fresh conversation, because the old one may be waiting for a tool answer
+      resetChat(); // start a fresh conversation, because the old one may be waiting for a tool answer
     }
     busy = false; setBusy(false);
+  }
+  // Run one tool the AI asked for, and show a small line in the chat when it changed something
+  async function runTool(name, args) {
+    let out;
+    try { const t = TOOLS[name]; if (!t) throw new Error('Unknown tool'); out = await t.run(args || {}); } catch (e) { out = { error: e.message }; }
+    if (!/^(get|list)_/.test(name)) action(name, out);
+    return out;
+  }
+  const tooMany = () => new Error(T('The assistant took too many steps and stopped. Try a smaller question.'));
+
+  // The loop: ask, run the tools the AI asks for, send the results back, until it answers in text.
+  async function askOpenAI(text, picture) {
+    const content = [{ type: 'input_text', text }];
+    if (picture) content.push({ type: 'input_image', image_url: picture });
+    let items = [{ role: 'user', content }];
+    for (let round = 0; round < 10; round++) {
+      const res = await openai('/responses', { model, instructions: instructions(), input: items, tools: toolList(), previous_response_id: lastId || undefined });
+      lastId = res.id;
+      const calls = res.output.filter((o) => o.type === 'function_call');
+      const said = res.output.filter((o) => o.type === 'message').flatMap((m) => m.content).filter((c) => c.type === 'output_text').map((c) => c.text).join('\n').trim();
+      if (!calls.length) return said;
+      if (said) bubble('ai', said);
+      items = [];
+      for (const c of calls) items.push({ type: 'function_call_output', call_id: c.call_id, output: JSON.stringify(await runTool(c.name, JSON.parse(c.arguments || '{}'))) });
+    }
+    throw tooMany();
+  }
+  async function askGemini(text, picture) {
+    const parts = [{ text }];
+    if (picture) parts.push({ inlineData: { mimeType: 'image/jpeg', data: picture.split(',')[1] } });
+    contents.push({ role: 'user', parts });
+    for (let round = 0; round < 10; round++) {
+      const res = await gemini(`/models/${encodeURIComponent(model)}:generateContent`, {
+        systemInstruction: { parts: [{ text: instructions() }] }, contents, tools: [{ functionDeclarations: geminiTools() }],
+      });
+      const cand = res.candidates?.[0];
+      if (!cand?.content?.parts) throw new Error(T('Gemini gave no answer.') + ` (${res.promptFeedback?.blockReason || cand?.finishReason || '?'})`);
+      contents.push(cand.content); // kept exactly as it came, including Gemini's hidden "thought signatures"
+      const calls = cand.content.parts.filter((p) => p.functionCall).map((p) => p.functionCall);
+      const said = cand.content.parts.filter((p) => p.text && !p.thought).map((p) => p.text).join('\n').trim();
+      if (!calls.length) return said;
+      if (said) bubble('ai', said);
+      const answers = [];
+      for (const c of calls) answers.push({ functionResponse: Object.assign({ name: c.name, response: { result: await runTool(c.name, c.args) } }, c.id ? { id: c.id } : {}) });
+      contents.push({ role: 'user', parts: answers });
+    }
+    throw tooMany();
+  }
+  // Gemini understands a slightly smaller form of the same tool descriptions
+  function geminiTools() {
+    const fix = (sch) => {
+      if (!sch || typeof sch !== 'object') return sch;
+      const { additionalProperties, ...r } = sch;
+      if (r.properties) r.properties = Object.fromEntries(Object.entries(r.properties).map(([k, v]) => [k, fix(v)]));
+      if (r.items) r.items = fix(r.items);
+      if (r.required && !r.required.length) delete r.required;
+      return r;
+    };
+    return Object.entries(TOOLS).map(([name, t]) => Object.assign({ name, description: t.d }, Object.keys(t.p.properties).length ? { parameters: fix(t.p) } : {}));
   }
   // A picture of the open page, so the AI can see the design (about 800 pixels, JPEG)
   function pagePicture() {
@@ -235,7 +312,7 @@ const Chat = (() => {
     seePage = el('input', { type: 'checkbox' });
     panel.append(
       head([
-        el('button', { class: 'tb-icon ghost', title: 'New chat', 'aria-label': 'New chat', onclick: () => { lastId = null; renderMain(); } }, '+'),
+        el('button', { class: 'tb-icon ghost', title: 'New chat', 'aria-label': 'New chat', onclick: () => { resetChat(); renderMain(); } }, '+'),
         el('button', { class: 'tb-icon ghost', title: 'Settings', 'aria-label': 'Settings', onclick: renderSettings }, '⚙'),
       ]),
       log,
@@ -246,39 +323,57 @@ const Chat = (() => {
     );
     bubble('ai', T('Hi! I can plan campaigns and Reels, fill in captions, change texts on the open page and keep the to-do list. What do you need?'));
   }
-  function renderSettings() {
+  const STEPS = {
+    openai: {
+      intro: 'OpenAI\'s API is the same AI as ChatGPT, but paid per use and separate from a ChatGPT Plus subscription. A normal question costs much less than one cent.',
+      steps: ['Go to platform.openai.com, sign in with your ChatGPT account, and add a small amount of credit under Billing (for example €5).',
+        'Set a monthly limit there under Limits, so it can never cost more than you want.',
+        'Make a key under API keys and paste it below.'],
+    },
+    gemini: {
+      intro: 'Google\'s Gemini API has a free tier that is enough for this tool. It\'s separate from a Gemini Pro subscription. On the free tier Google may use what you send to improve its products, so don\'t type customer details.',
+      steps: ['Go to aistudio.google.com and sign in with your Google account.',
+        'Click "Get API key" and then "Create API key". Copy the key (it starts with AIza).',
+        'Paste it below and click Save key.'],
+    },
+  };
+  function renderSettings(open) {
+    if (!panel) build();
     panel.innerHTML = '';
-    const k = el('input', { type: 'password', 'data-noi18n': '', placeholder: 'sk-…', value: key, autocomplete: 'off' });
-    const remember = el('input', { type: 'checkbox' }); remember.checked = (() => { try { return !!localStorage.getItem(KEY) || !key; } catch (_) { return false; } })();
+    const prov = el('select', { 'data-noi18n': '' }, Object.entries(PROVIDERS).map(([id, p]) => el('option', { value: id }, p.name)));
+    prov.value = provider;
+    prov.addEventListener('change', () => { provider = prov.value; store('oj-ai-provider', provider); loadProvider(); renderSettings(); });
+    const k = el('input', { type: 'password', 'data-noi18n': '', placeholder: PROVIDERS[provider].keyHint, value: key, autocomplete: 'off' });
+    const remember = el('input', { type: 'checkbox' }); remember.checked = (() => { try { return !!localStorage.getItem(keyName()) || !key; } catch (_) { return false; } })();
     const sel = el('select', { 'data-noi18n': '' });
     const fill = () => { sel.innerHTML = ''; for (const m of models.length ? models : [model || '…']) sel.append(el('option', { value: m }, m)); sel.value = model; };
     fill();
     const msg = el('p', { class: 'hint' });
     const saveKey = async () => {
       key = k.value.trim();
-      try { localStorage.removeItem(KEY); sessionStorage.removeItem(KEY); if (key) (remember.checked ? localStorage : sessionStorage).setItem(KEY, key); } catch (_) { /* */ }
+      try { localStorage.removeItem(keyName()); sessionStorage.removeItem(keyName()); if (key) (remember.checked ? localStorage : sessionStorage).setItem(keyName(), key); } catch (_) { /* */ }
       if (!key) { msg.textContent = T('Key removed from this computer.'); return; }
       msg.textContent = T('Checking the key…');
       try { await loadModels(); fill(); msg.textContent = T('The key works.'); } catch (e) { msg.textContent = e.message; }
     };
-    sel.addEventListener('change', () => { model = sel.value; try { localStorage.setItem(MODEL, model); } catch (_) { /* */ } });
+    sel.addEventListener('change', () => { model = sel.value; store(modelName(), model); });
+    const info = STEPS[provider];
     panel.append(
       head([]),
       el('div', { class: 'chatsettings' },
-        el('p', {}, 'The assistant uses OpenAI\'s API: the same AI as ChatGPT, but paid per use and separate from a ChatGPT Plus subscription. A normal question costs much less than one cent.'),
-        el('ol', { class: 'hint' },
-          el('li', {}, 'Go to platform.openai.com, sign in with your ChatGPT account, and add a small amount of credit under Billing (for example €5).'),
-          el('li', {}, 'Set a monthly limit there under Limits, so it can never cost more than you want.'),
-          el('li', {}, 'Make a key under API keys and paste it below.')),
+        el('label', {}, 'AI', prov),
+        el('p', {}, info.intro),
+        el('ol', { class: 'hint' }, info.steps.map((t) => el('li', {}, t))),
         el('label', {}, 'API key', k),
         el('label', { class: 'chk' }, remember, ' ', T('Remember on this computer')),
-        el('p', { class: 'hint' }, 'The key is only stored in this browser and only sent to OpenAI. Untick "remember" on a shared computer: then it\'s forgotten when you close the tool.'),
+        el('p', { class: 'hint' }, `${T('The key is only stored in this browser and only sent to')} ${provider === 'gemini' ? 'Google' : 'OpenAI'}. ${T('Untick "remember" on a shared computer: then it\'s forgotten when you close the tool.')}`),
         el('div', { class: 'btnrow' }, el('button', { class: 'primary', onclick: saveKey }, 'Save key'), el('button', { onclick: () => { k.value = ''; saveKey(); } }, 'Remove key')),
         msg,
         el('label', {}, 'Model', sel),
-        el('p', { class: 'hint' }, 'The list comes from your OpenAI account. The tool picks a fast, cheap one; a bigger model is smarter but costs more.'),
+        el('p', { class: 'hint' }, 'The list comes from your account. The tool picks a fast, cheap one; a bigger model is smarter but costs more (or runs out of free questions sooner).'),
         el('button', { class: 'block', onclick: () => (key ? renderMain() : toast('Paste an API key first')) }, 'Back to the chat')),
     );
+    if (open === true && panel.classList.contains('hidden')) toggle();
   }
   function toggle() {
     if (!panel) build();
@@ -299,7 +394,7 @@ const Chat = (() => {
   try { chatOn = localStorage.getItem('oj-ai-chat') === '1'; } catch (_) { /* */ }
   document.body.classList.toggle('ai-chat', chatOn);
   function setChat(on) {
-    chatOn = on; document.body.classList.toggle('ai-chat', on);
+    chatOn = on; document.body.classList.toggle('ai-chat', on); renderMenu();
     try { localStorage.setItem('oj-ai-chat', on ? '1' : '0'); } catch (_) { /* */ }
     if (!on && panel && !panel.classList.contains('hidden')) toggle();
   }
@@ -321,7 +416,8 @@ const Chat = (() => {
     const c2 = el('input', { type: 'checkbox' }); c2.checked = !!chatgptOn; c2.disabled = !shared; c2.addEventListener('change', () => setChatGPT(c2.checked));
     box.replaceChildren(
       el('label', { class: 'chk' }, c1, ' ', T('AI assistant (chat window)')),
-      el('p', { class: 'hint' }, 'Shows the chat button at the top. Needs an OpenAI API key (pay per use). Only on this computer.'),
+      el('p', { class: 'hint' }, 'Shows the chat button at the top. Needs an API key from OpenAI (pay per use) or Google Gemini (free tier). Only on this computer.'),
+      chatOn ? el('button', { class: 'block', onclick: () => { document.getElementById('settingsMenu')?.classList.add('hidden'); renderSettings(true); } }, `${T('Choose AI and API key…')} (${PROVIDERS[provider].name})`) : null,
       el('label', { class: 'chk' }, c2, ' ', T('ChatGPT connection (MCP)')),
       el('p', { class: 'hint' }, shared ? 'Lets ChatGPT read and change the planner through the helper in the mcp-server folder. Applies to every computer.' : 'Needs the shared folder (above). See mcp-server/README.md.'),
     );

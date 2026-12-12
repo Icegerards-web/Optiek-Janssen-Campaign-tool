@@ -1,4 +1,4 @@
-# Connect ChatGPT (or Claude) to the campaign tool
+# Connect ChatGPT or Claude to the campaign tool
 
 This folder is a small helper program, an **MCP server**, that lets ChatGPT work in your campaign tool: plan campaigns and Reels, keep the to-do list, look at what's planned and save hashtag sets. You just ask in ChatGPT, for example *"Plan a sunglasses campaign for the first two weeks of April and add a Reel with a script"*, and it shows up in the tool's Planner a few seconds later.
 
@@ -73,6 +73,10 @@ Plans and features at OpenAI change often: if a menu isn't where this says, sear
 | `save_hashtag_set` | Make or change a hashtag set for the Caption panel |
 
 The designs themselves (photos, texts on the page) are not changed from ChatGPT: they are big files that only the tool edits. For that, use the **AI assistant** chat inside the tool (see the main README).
+
+## Claude Pro on claude.ai (optional)
+
+The same helper works with Claude too. With the helper and the tunnel running (steps 1 to 3), go to claude.ai → **Customize → Connectors → + Add → Add custom connector**, paste the same address (`https://…/mcp/<secret>`), choose **No sign-in**, and click **Add**. Then switch it on in a chat with the **+** menu.
 
 ## Claude Desktop (optional)
 
