@@ -46,6 +46,37 @@ const Chat = (() => {
   let busy = false, panel = null, log = null, input = null, seePage = null;
   loadProvider();
 
+  /* Keys in the shared folder (OneDrive)
+   * With "Use on all computers" ticked, the key is also written to ai-keys.json in the shared folder,
+   * so every computer connected to that folder can use it without typing it again. The tool reads
+   * that file when you open the chat. The chosen AI and model travel along.
+   * Good to know: anyone who can open the shared folder (also on the OneDrive website, or someone
+   * it's shared with) can read the key there. That folder is never put on GitHub. */
+  const KEYS_FILE = 'ai-keys.json';
+  let sharedKeys = null; // what's in the shared folder, once read
+  const sharedOn = () => !!(window.Shared && Shared.connected());
+  async function loadSharedKeys(follow = true) {
+    if (!sharedOn()) return false;
+    const s = await Shared.readSetting(KEYS_FILE).catch(() => null);
+    if (!s || !s.keys) return false;
+    sharedKeys = s;
+    // No key on this computer for the chosen AI? Then follow the AI that has a key in the shared folder.
+    if (follow && !key && !s.keys[provider]?.key && PROVIDERS[s.provider] && s.keys[s.provider]?.key) { provider = s.provider; store('oj-ai-provider', provider); loadProvider(); }
+    const k = s.keys[provider];
+    if (k?.key && !key) { key = k.key; if (!model && k.model) model = k.model; models = []; }
+    return !!key;
+  }
+  async function saveSharedKey(k, m) {
+    const s = (await Shared.readSetting(KEYS_FILE).catch(() => null)) || { keys: {} };
+    s.keys = s.keys || {};
+    if (k) s.keys[provider] = { key: k, model: m || '' }; else delete s.keys[provider];
+    s.provider = k ? provider : Object.keys(s.keys)[0] || null;
+    s.updated = Date.now();
+    await Shared.writeSetting(KEYS_FILE, s);
+    sharedKeys = s;
+  }
+  const keyIsShared = () => !!(sharedKeys?.keys?.[provider]?.key && sharedKeys.keys[provider].key === key);
+
   /* ---------- the tools the AI may use ---------- */
   const S = (props, required = []) => ({ type: 'object', properties: props, required, additionalProperties: false });
   const str = (description) => ({ type: 'string', description });
@@ -154,9 +185,21 @@ const Chat = (() => {
   ].join('\n');
 
   /* ---------- talking to the AI ---------- */
+  // Every request gets a time limit, and the Stop button can cancel it. Without this, a request that
+  // never gets an answer (bad connection, a firewall, a very slow model) leaves the chat on
+  // "Thinking…" forever.
+  const TIMEOUT = 90; // seconds per request
+  let stopper = null;
   async function call(url, opts, which) {
-    const r = await fetch(url, opts);
+    const ctl = new AbortController(); stopper = ctl;
+    const timer = setTimeout(() => ctl.abort('timeout'), TIMEOUT * 1000);
+    let r;
+    try { r = await fetch(url, Object.assign({}, opts, { signal: ctl.signal })); } catch (e) {
+      if (ctl.signal.aborted) throw new Error(ctl.signal.reason === 'timeout' ? T(`No answer within ${TIMEOUT} seconds. Try again, or choose a faster model under ⚙.`) : T('Stopped.'));
+      throw new Error(T('Could not reach the AI. Check the internet connection.') + ` (${e.message})`);
+    } finally { clearTimeout(timer); }
     const j = await r.json().catch(() => ({}));
+    console.debug('[AI]', which, r.status, url.replace(/key=[^&]+/, 'key=…'), j); // F12 → Console shows what came back
     if (!r.ok) {
       const msg = j.error?.message || `HTTP ${r.status}`;
       if (r.status === 401 || r.status === 403 || /api key not valid|API_KEY_INVALID/i.test(msg)) throw new Error(T('The API key was not accepted. Check it under ⚙.'));
@@ -196,39 +239,66 @@ const Chat = (() => {
     store(modelName(), model);
   }
 
+  let status = null; // the "Thinking…" bubble, updated with what's happening and the seconds waited
+  function progress(what) { if (status) status.dataset.what = what; tick(); }
+  function tick() { if (!status) return; const sec = Math.round((Date.now() - status.started) / 1000); status.textContent = `${T(status.dataset.what || 'Thinking…')} ${sec >= 3 ? `(${sec} s)` : ''}`; }
   async function send(text) {
     if (busy || !text.trim()) return;
+    if (!key) await loadSharedKeys();
     if (!key) return renderSettings();
     busy = true; setBusy(true);
     bubble('user', text);
-    const picture = seePage?.checked && cur() ? pagePicture() : null;
-    const thinking = bubble('ai', T('Thinking…')); thinking.classList.add('wait');
+    status = bubble('ai', T('Thinking…')); status.classList.add('wait'); status.started = Date.now();
+    const clock = setInterval(tick, 1000);
     try {
+      const picture = seePage?.checked && cur() ? pagePicture() : null;
       if (!model) await loadModels();
       const answer = await (provider === 'gemini' ? askGemini : askOpenAI)(text, picture);
-      thinking.remove(); bubble('ai', answer || '…');
+      status.remove(); bubble('ai', answer || '…');
     } catch (e) {
-      thinking.remove(); bubble('err', e.message);
+      console.warn('[AI]', e);
+      status.remove(); bubble('err', e.message || String(e));
       resetChat(); // start a fresh conversation, because the old one may be waiting for a tool answer
+    } finally {
+      clearInterval(clock); status = null; stopper = null;
+      busy = false; setBusy(false);
     }
-    busy = false; setBusy(false);
   }
   // Run one tool the AI asked for, and show a small line in the chat when it changed something
   async function runTool(name, args) {
     let out;
+    progress(/^(get|list)_/.test(name) ? 'Looking in the tool…' : 'Making the change…');
     try { const t = TOOLS[name]; if (!t) throw new Error('Unknown tool'); out = await t.run(args || {}); } catch (e) { out = { error: e.message }; }
     if (!/^(get|list)_/.test(name)) action(name, out);
+    progress('Thinking…');
     return out;
   }
   const tooMany = () => new Error(T('The assistant took too many steps and stopped. Try a smaller question.'));
 
+  // Newer models "think" before they answer, which can take a minute or more per step. For this tool
+  // short thinking is enough, so we ask for that. Models that don't know the setting answer with an
+  // error; then we ask again without it and remember not to send it to that model.
+  const noThinkSetting = new Set();
+  function quickThinking(which) {
+    if (noThinkSetting.has(model)) return null;
+    if (which === 'gemini') return /gemini-[3-9]/.test(model) ? { thinkingLevel: 'low' } : /gemini-2\.5/.test(model) ? { thinkingBudget: 512 } : null;
+    return /^(gpt-[5-9]|o\d)/.test(model) ? { effort: 'low' } : null;
+  }
+  async function retryWithoutThinking(go, strip) {
+    try { return await go(); } catch (e) {
+      if (!/think|reasoning/i.test(e.message) || noThinkSetting.has(model)) throw e;
+      noThinkSetting.add(model); strip(); return go();
+    }
+  }
   // The loop: ask, run the tools the AI asks for, send the results back, until it answers in text.
   async function askOpenAI(text, picture) {
     const content = [{ type: 'input_text', text }];
     if (picture) content.push({ type: 'input_image', image_url: picture });
     let items = [{ role: 'user', content }];
     for (let round = 0; round < 10; round++) {
-      const res = await openai('/responses', { model, instructions: instructions(), input: items, tools: toolList(), previous_response_id: lastId || undefined });
+      const body = { model, instructions: instructions(), input: items, tools: toolList(), previous_response_id: lastId || undefined };
+      const think = quickThinking('openai'); if (think) body.reasoning = think;
+      const res = await retryWithoutThinking(() => openai('/responses', body), () => delete body.reasoning);
       lastId = res.id;
       const calls = res.output.filter((o) => o.type === 'function_call');
       const said = res.output.filter((o) => o.type === 'message').flatMap((m) => m.content).filter((c) => c.type === 'output_text').map((c) => c.text).join('\n').trim();
@@ -244,9 +314,9 @@ const Chat = (() => {
     if (picture) parts.push({ inlineData: { mimeType: 'image/jpeg', data: picture.split(',')[1] } });
     contents.push({ role: 'user', parts });
     for (let round = 0; round < 10; round++) {
-      const res = await gemini(`/models/${encodeURIComponent(model)}:generateContent`, {
-        systemInstruction: { parts: [{ text: instructions() }] }, contents, tools: [{ functionDeclarations: geminiTools() }],
-      });
+      const body = { systemInstruction: { parts: [{ text: instructions() }] }, contents, tools: [{ functionDeclarations: geminiTools() }] };
+      const think = quickThinking('gemini'); if (think) body.generationConfig = { thinkingConfig: think };
+      const res = await retryWithoutThinking(() => gemini(`/models/${encodeURIComponent(model)}:generateContent`, body), () => delete body.generationConfig);
       const cand = res.candidates?.[0];
       if (!cand?.content?.parts) throw new Error(T('Gemini gave no answer.') + ` (${res.promptFeedback?.blockReason || cand?.finishReason || '?'})`);
       contents.push(cand.content); // kept exactly as it came, including Gemini's hidden "thought signatures"
@@ -292,7 +362,15 @@ const Chat = (() => {
     log.append(b); log.scrollTop = log.scrollHeight;
     return b;
   }
-  function setBusy(on) { panel.classList.toggle('busy', on); panel.querySelector('.chatsend').disabled = on; }
+  function setBusy(on) {
+    panel.classList.toggle('busy', on);
+    const b = panel.querySelector('.chatsend'); if (!b) return;
+    b.textContent = T(on ? 'Stop' : 'Send'); b.classList.toggle('danger', on);
+  }
+  function sendOrStop() {
+    if (busy) { if (stopper) stopper.abort('stop'); return; }
+    const v = input.value; input.value = ''; send(v);
+  }
 
   function build() {
     panel = el('aside', { id: 'chatPanel', class: 'chatpanel hidden', 'aria-label': 'AI assistant' });
@@ -308,7 +386,7 @@ const Chat = (() => {
     panel.innerHTML = '';
     log = el('div', { class: 'chatlog' });
     input = el('textarea', { rows: 3, 'data-noi18n': '', placeholder: T('Ask something, e.g. "Plan 3 posts about sunglasses in March" or "Write a caption for this page"') });
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const v = input.value; input.value = ''; send(v); } });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!busy) sendOrStop(); } });
     seePage = el('input', { type: 'checkbox' });
     panel.append(
       head([
@@ -319,7 +397,7 @@ const Chat = (() => {
       el('div', { class: 'chatfoot' }, input,
         el('div', { class: 'btnrow' },
           el('label', { class: 'chk', title: 'Sends a picture of the open page with your message, so the AI can see the design' }, seePage, ' ', T('Let the AI see this page')),
-          el('button', { class: 'primary chatsend', onclick: () => { const v = input.value; input.value = ''; send(v); } }, 'Send'))),
+          el('button', { class: 'primary chatsend', onclick: sendOrStop }, 'Send'))),
     );
     bubble('ai', T('Hi! I can plan campaigns and Reels, fill in captions, change texts on the open page and keep the to-do list. What do you need?'));
   }
@@ -337,14 +415,16 @@ const Chat = (() => {
         'Paste it below and click Save key.'],
     },
   };
-  function renderSettings(open) {
+  async function renderSettings(open) {
     if (!panel) build();
+    if (!key) await loadSharedKeys();
     panel.innerHTML = '';
     const prov = el('select', { 'data-noi18n': '' }, Object.entries(PROVIDERS).map(([id, p]) => el('option', { value: id }, p.name)));
     prov.value = provider;
-    prov.addEventListener('change', () => { provider = prov.value; store('oj-ai-provider', provider); loadProvider(); renderSettings(); });
+    prov.addEventListener('change', async () => { provider = prov.value; store('oj-ai-provider', provider); loadProvider(); await loadSharedKeys(false); renderSettings(); });
     const k = el('input', { type: 'password', 'data-noi18n': '', placeholder: PROVIDERS[provider].keyHint, value: key, autocomplete: 'off' });
     const remember = el('input', { type: 'checkbox' }); remember.checked = (() => { try { return !!localStorage.getItem(keyName()) || !key; } catch (_) { return false; } })();
+    const share = el('input', { type: 'checkbox' }); share.checked = sharedOn() && (keyIsShared() || !key); share.disabled = !sharedOn();
     const sel = el('select', { 'data-noi18n': '' });
     const fill = () => { sel.innerHTML = ''; for (const m of models.length ? models : [model || '…']) sel.append(el('option', { value: m }, m)); sel.value = model; };
     fill();
@@ -352,11 +432,20 @@ const Chat = (() => {
     const saveKey = async () => {
       key = k.value.trim();
       try { localStorage.removeItem(keyName()); sessionStorage.removeItem(keyName()); if (key) (remember.checked ? localStorage : sessionStorage).setItem(keyName(), key); } catch (_) { /* */ }
-      if (!key) { msg.textContent = T('Key removed from this computer.'); return; }
+      if (!key) {
+        if (sharedOn() && sharedKeys?.keys?.[provider]) { await saveSharedKey(null).catch(() => {}); msg.textContent = T('Key removed from this computer and from the shared folder.'); } else msg.textContent = T('Key removed from this computer.');
+        return;
+      }
       msg.textContent = T('Checking the key…');
-      try { await loadModels(); fill(); msg.textContent = T('The key works.'); } catch (e) { msg.textContent = e.message; }
+      try { await loadModels(); fill(); } catch (e) { msg.textContent = e.message; return; }
+      if (share.checked && sharedOn()) {
+        try { await saveSharedKey(key, model); msg.textContent = T('The key works and is saved in the shared folder for all computers.'); } catch (_) { msg.textContent = T('The key works, but it could not be saved in the shared folder.'); }
+      } else {
+        if (sharedOn() && keyIsShared()) await saveSharedKey(null).catch(() => {});
+        msg.textContent = T('The key works.');
+      }
     };
-    sel.addEventListener('change', () => { model = sel.value; store(modelName(), model); });
+    sel.addEventListener('change', () => { model = sel.value; store(modelName(), model); if (sharedOn() && keyIsShared()) saveSharedKey(key, model).catch(() => {}); });
     const info = STEPS[provider];
     panel.append(
       head([]),
@@ -366,6 +455,8 @@ const Chat = (() => {
         el('ol', { class: 'hint' }, info.steps.map((t) => el('li', {}, t))),
         el('label', {}, 'API key', k),
         el('label', { class: 'chk' }, remember, ' ', T('Remember on this computer')),
+        el('label', { class: 'chk' }, share, ' ', T('Use on all computers (saved in the shared folder)')),
+        el('p', { class: 'hint' }, sharedOn() ? 'Anyone who can open the shared folder (also on the OneDrive website) can read the key there. That folder is never put on GitHub.' : 'Connect the shared folder (☰ menu) to use one key on all computers.'),
         el('p', { class: 'hint' }, `${T('The key is only stored in this browser and only sent to')} ${provider === 'gemini' ? 'Google' : 'OpenAI'}. ${T('Untick "remember" on a shared computer: then it\'s forgotten when you close the tool.')}`),
         el('div', { class: 'btnrow' }, el('button', { class: 'primary', onclick: saveKey }, 'Save key'), el('button', { onclick: () => { k.value = ''; saveKey(); } }, 'Remove key')),
         msg,
@@ -375,10 +466,12 @@ const Chat = (() => {
     );
     if (open === true && panel.classList.contains('hidden')) toggle();
   }
-  function toggle() {
+  async function toggle() {
     if (!panel) build();
     const open = panel.classList.toggle('hidden') === false;
     document.body.classList.toggle('chat-open', open);
+    // No key on this computer yet? Look in the shared folder first.
+    if (open && !key && await loadSharedKeys()) renderMain();
     if (open && input) setTimeout(() => input.focus(), 50);
   }
 

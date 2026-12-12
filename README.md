@@ -144,7 +144,9 @@ Both are **off** until you switch them on under **☰ menu → AI**. The chat wi
 - Choose the AI under **☰ menu → AI → Choose AI and API key…** (or ⚙ in the chat). Subscriptions such as ChatGPT Plus, Gemini Pro or Claude Pro can't be used by other programs, so the chat needs an *API key*, which is separate:
   - **Google Gemini (free):** go to aistudio.google.com, click *Get API key → Create API key*, and paste the key (starts with `AIza`). The free tier has a limit on questions per minute and per day, which is plenty for this tool. On the free tier Google may use what you send to improve its products, so don't type customer details.
   - **OpenAI:** billed per use; a normal question costs far less than a cent. Make a key at platform.openai.com, add a little credit, and **set a monthly limit** there.
-- Each AI keeps its own key and model, so you can switch back and forth. The key is kept only in this browser and only sent to that company. On a shared computer, untick *Remember on this computer*.
+- Each AI keeps its own key and model, so you can switch back and forth. The key is only sent to that company. On a shared computer, untick *Remember on this computer*.
+- **One key for all computers:** with the shared folder connected, tick *Use on all computers* when you save the key. It's then stored in `ai-keys.json` in the shared folder, and every computer using that folder picks it up when you open the chat. Anyone who can open that folder (also on the OneDrive website, or someone you share it with) can read the key, so only do this with a folder just for you and your colleagues. For OpenAI keep the monthly limit on. The shared folder is never put on GitHub.
+- While it works, the chat shows what it's doing and how many seconds it has waited. **Stop** cancels the question, and after 90 seconds without an answer it stops by itself with a message. The tool asks the AI to keep its "thinking" short, because newer models can otherwise think for a minute or more per step.
 - Before the assistant deletes something from the Planner, the tool asks you first.
 
 ## Themes and the balance check

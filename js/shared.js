@@ -12,6 +12,7 @@
  *   captions.json              saved hashtag sets (Caption panel)
  *   inbox-used.json            which photos from the "Foto's" folder have been used
  *   ai-settings.json           whether ChatGPT may use the tool (the switch in ☰ menu → AI)
+ *   ai-keys.json               the AI chat's API key, if you chose "Use on all computers"
  *   Foto's/                    the photo inbox: photos saved here from a phone show up in the tool
  *
  * OneDrive (or Drive/Dropbox) copies those files to your other computers. Every 20 seconds, and
