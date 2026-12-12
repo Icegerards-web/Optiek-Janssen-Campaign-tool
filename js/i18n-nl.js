@@ -478,7 +478,7 @@ Object.assign(NL, {
   'Ask something, e.g. "Plan 3 posts about sunglasses in March" or "Write a caption for this page"': 'Vraag iets, bijv. "Plan 3 posts over zonnebrillen in maart" of "Schrijf een bijschrift bij deze pagina"',
   'Let the AI see this page': 'Laat de AI deze pagina zien',
   'Sends a picture of the open page with your message, so the AI can see the design': 'Stuurt een afbeelding van de open pagina mee, zodat de AI het ontwerp kan zien',
-  'Hi! I can plan campaigns and Reels, fill in captions, change texts on the open page and keep the to-do list. What do you need?': 'Hoi! Ik kan campagnes en Reels plannen, bijschriften invullen, teksten op de open pagina aanpassen en de to-dolijst bijhouden. Waarmee kan ik helpen?',
+  'Hi! I can make and change designs (templates, texts, photos from the inbox, export), plan campaigns and Reels, write captions and keep the to-do list. What do you need?': 'Hoi! Ik kan ontwerpen maken en aanpassen (sjablonen, teksten, foto\'s uit de inbox, exporteren), campagnes en Reels plannen, bijschriften schrijven en de to-dolijst bijhouden. Waarmee kan ik helpen?',
   'Thinking…': 'Even denken…',
   'The assistant uses OpenAI\'s API: the same AI as ChatGPT, but paid per use and separate from a ChatGPT Plus subscription. A normal question costs much less than one cent.': 'De assistent gebruikt de API van OpenAI: dezelfde AI als ChatGPT, maar je betaalt per gebruik, los van een ChatGPT Plus-abonnement. Een gewone vraag kost veel minder dan een cent.',
   'Go to platform.openai.com, sign in with your ChatGPT account, and add a small amount of credit under Billing (for example €5).': 'Ga naar platform.openai.com, log in met je ChatGPT-account en zet een klein bedrag tegoed onder Billing (bijvoorbeeld €5).',

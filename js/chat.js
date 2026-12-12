@@ -307,6 +307,7 @@ const Chat = (() => {
     'You are the assistant inside the Optiek Janssen campaign tool. Optiek Janssen is an optician in Geleen (South Limburg, NL): a family business for 70 years, three generations, with eyewear brands you won\'t find elsewhere in the region.',
     'The tool makes social media posts, stories, Reels and flyers in the house style, and has a Planner calendar and a team to-do list. You can read and change those with your tools. Use them instead of telling the user to click around.',
     'Social media copy: Dutch, personal, light, informal "je" form, no advertising speak, at most 1 emoji. Audience mostly 18-35 from Geleen, Sittard and surroundings. Goal: curiosity and eye-test appointments. Website www.optiekjanssen.nl.',
+    'Designs: start with get_current_page (or new_design / list_templates). Positions and sizes are in pixels of the real page. Keep headlines short and in the house style. After changing a design, call render_page once to look at it and fix what looks wrong (text off the page, overlapping, too small).',
     `Today is ${todayS()}. Answer in the language the user writes in (usually Dutch). Keep answers short. After changing something, say in one line what you did.`,
   ].join('\n');
 
@@ -397,7 +398,8 @@ const Chat = (() => {
     try { const t = TOOLS[name]; if (!t) throw new Error('Unknown tool'); out = await t.run(args || {}); } catch (e) { out = { error: e.message }; }
     if (out && out.__image) { // a picture of the page: show it in the chat instead of sending it back
       const img = el('img', { class: 'chatimg', src: out.__image, alt: '' }); log.append(img); log.scrollTop = log.scrollHeight;
-      out = Object.assign({}, out, { __image: undefined, note: 'The picture is shown to the user in the chat.' });
+      if (!noToolImages) pendingImages.push(out.__image); // and send it to the AI too, so it can check its own work
+      out = Object.assign({}, out, { __image: undefined, note: noToolImages ? 'The picture is shown to the user in the chat.' : 'The picture is shown to the user in the chat, and attached for you after the tool results.' });
     }
     if (!/^(get|list|render)_/.test(name)) action(name, out);
     progress('Thinking…');
@@ -407,6 +409,17 @@ const Chat = (() => {
   async function runForBridge(name, args) {
     const t = TOOLS[name]; if (!t) return { error: `Unknown tool ${name}` };
     try { return await t.run(args || {}); } catch (e) { return { error: e.message }; }
+  }
+  // Pictures made by render_page / export_page are sent to the AI as an extra image after the tool
+  // results, so it can look at the design and fix things. If a model refuses that, we retry once
+  // without pictures and stop sending them for the rest of the session.
+  let pendingImages = [], noToolImages = false;
+  const takeImages = () => { const x = pendingImages; pendingImages = []; return x; };
+  async function retryWithoutImages(go, strip) {
+    try { return await go(); } catch (e) {
+      if (noToolImages || !/image|inline|part|content/i.test(e.message)) throw e;
+      noToolImages = true; strip(); return go();
+    }
   }
   const tooMany = () => new Error(T('The assistant took too many steps and stopped. Try a smaller question.'));
 
@@ -433,7 +446,8 @@ const Chat = (() => {
     for (let round = 0; round < 10; round++) {
       const body = { model, instructions: instructions(), input: items, tools: toolList(), previous_response_id: lastId || undefined };
       const think = quickThinking('openai'); if (think) body.reasoning = think;
-      const res = await retryWithoutThinking(() => openai('/responses', body), () => delete body.reasoning);
+      const res = await retryWithoutImages(() => retryWithoutThinking(() => openai('/responses', body), () => delete body.reasoning),
+        () => { body.input = body.input.filter((i) => !i.toolPicture); body.input.forEach((i) => delete i.toolPicture); });
       lastId = res.id;
       const calls = res.output.filter((o) => o.type === 'function_call');
       const said = res.output.filter((o) => o.type === 'message').flatMap((m) => m.content).filter((c) => c.type === 'output_text').map((c) => c.text).join('\n').trim();
@@ -441,6 +455,9 @@ const Chat = (() => {
       if (said) bubble('ai', said);
       items = [];
       for (const c of calls) items.push({ type: 'function_call_output', call_id: c.call_id, output: JSON.stringify(await runTool(c.name, JSON.parse(c.arguments || '{}'))) });
+      const pics = takeImages();
+      if (pics.length) items.push({ role: 'user', toolPicture: true, content: [{ type: 'input_text', text: 'Picture of the page from render_page/export_page:' }, ...pics.map((u) => ({ type: 'input_image', image_url: u }))] });
+      items = items.map(({ toolPicture, ...i }) => (toolPicture ? Object.defineProperty(i, 'toolPicture', { value: true, enumerable: false }) : i));
     }
     throw tooMany();
   }
@@ -451,7 +468,8 @@ const Chat = (() => {
     for (let round = 0; round < 10; round++) {
       const body = { systemInstruction: { parts: [{ text: instructions() }] }, contents, tools: [{ functionDeclarations: geminiTools() }] };
       const think = quickThinking('gemini'); if (think) body.generationConfig = { thinkingConfig: think };
-      const res = await retryWithoutThinking(() => gemini(`/models/${encodeURIComponent(model)}:generateContent`, body), () => delete body.generationConfig);
+      const res = await retryWithoutImages(() => retryWithoutThinking(() => gemini(`/models/${encodeURIComponent(model)}:generateContent`, body), () => delete body.generationConfig),
+        () => { for (const c of contents) if (c.parts.some((p) => p.functionResponse)) c.parts = c.parts.filter((p) => !p.inlineData); });
       const cand = res.candidates?.[0];
       if (!cand?.content?.parts) throw new Error(T('Gemini gave no answer.') + ` (${res.promptFeedback?.blockReason || cand?.finishReason || '?'})`);
       contents.push(cand.content); // kept exactly as it came, including Gemini's hidden "thought signatures"
@@ -461,6 +479,7 @@ const Chat = (() => {
       if (said) bubble('ai', said);
       const answers = [];
       for (const c of calls) answers.push({ functionResponse: Object.assign({ name: c.name, response: { result: await runTool(c.name, c.args) } }, c.id ? { id: c.id } : {}) });
+      for (const u of takeImages()) answers.push({ inlineData: { mimeType: u.slice(5, u.indexOf(';')), data: u.split(',')[1] } });
       contents.push({ role: 'user', parts: answers });
     }
     throw tooMany();
@@ -470,6 +489,7 @@ const Chat = (() => {
     const fix = (sch) => {
       if (!sch || typeof sch !== 'object') return sch;
       const { additionalProperties, ...r } = sch;
+      if (r.enum && r.type !== 'string') delete r.enum; // Gemini only accepts lists of choices for text
       if (r.properties) r.properties = Object.fromEntries(Object.entries(r.properties).map(([k, v]) => [k, fix(v)]));
       if (r.items) r.items = fix(r.items);
       if (r.required && !r.required.length) delete r.required;
@@ -534,7 +554,7 @@ const Chat = (() => {
           el('label', { class: 'chk', title: 'Sends a picture of the open page with your message, so the AI can see the design' }, seePage, ' ', T('Let the AI see this page')),
           el('button', { class: 'primary chatsend', onclick: sendOrStop }, 'Send'))),
     );
-    bubble('ai', T('Hi! I can plan campaigns and Reels, fill in captions, change texts on the open page and keep the to-do list. What do you need?'));
+    bubble('ai', T('Hi! I can make and change designs (templates, texts, photos from the inbox, export), plan campaigns and Reels, write captions and keep the to-do list. What do you need?'));
   }
   const STEPS = {
     openai: {
