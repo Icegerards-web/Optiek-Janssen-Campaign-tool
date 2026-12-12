@@ -283,6 +283,12 @@ const Shared = (() => {
   // Small settings files in the shared folder (used for the ChatGPT on/off switch, see js/chat.js)
   const readSetting = async (name) => (dir ? readJSON(name) : null);
   const writeSetting = async (name, data) => { if (!dir) throw new Error('No shared folder'); await writeText(name, JSON.stringify(data)); };
-  return { init, choose, reconnect, disconnect, sync, soon, removed, connected, render, readSetting, writeSetting, _setDir: (h) => connect(h) };
+  // Write a file (for example an exported PNG) into a sub folder of the shared folder
+  async function writeFile(sub, name, blob) {
+    if (!dir) throw new Error('No shared folder');
+    const d = await dir.getDirectoryHandle(sub, { create: true });
+    const w = await (await d.getFileHandle(name, { create: true })).createWritable(); await w.write(blob); await w.close();
+  }
+  return { writeFile, init, choose, reconnect, disconnect, sync, soon, removed, connected, render, readSetting, writeSetting, _setDir: (h) => connect(h) };
 })();
 window.Shared = Shared;

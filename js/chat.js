@@ -140,18 +140,6 @@ const Chat = (() => {
     add_todo: { d: 'Add an idea or task to the to-do list.', p: S({ title: str(''), text: str('') }, ['title']), run: (a) => trimTodo(Planner.ai.addTodo(Object.assign(clean(a), { by: 'AI' }))) },
     update_todo: { d: 'Change or tick off a to-do.', p: S({ id: str(''), title: str(''), text: str(''), done: { type: 'boolean' } }, ['id']), run: ({ id, ...a }) => { const t = Planner.ai.updateTodo(id, clean(a)); return t ? trimTodo(t) : { error: 'No to-do with that id' }; } },
     save_hashtag_set: { d: 'Create (no id) or change a hashtag set. tags: one string, space separated, each starting with #.', p: S({ id: str(''), name: str(''), tags: str('') }), run: (a) => Captions.ai.saveSet(clean(a)) },
-    get_current_page: {
-      d: 'The page open in the Design screen: size, theme, date, its texts (with ids) and its caption.',
-      p: S({}),
-      run: () => {
-        const p = cur(); if (!p) return { error: 'No page open' };
-        return {
-          campaign: state.name, page: p.name, size: `${p.w}x${p.h}`, reel: p.reel || null, theme: p.theme || null, postDate: p.postDate || null, status: p.status || 'todo',
-          texts: p.elements.filter((e) => e.type === 'text').map((e) => ({ id: e.id, role: e.role || null, text: e.text, size: e.size })),
-          caption: Captions.ai.post(p), captionAsPosted: Captions.ai.captionText(p),
-        };
-      },
-    },
     set_caption: {
       d: 'Fill in the caption of the open page. hook = first line (max 125 characters, makes people tap "more"), body = 2-4 short sentences, cta = call to action, tagSets = ids of hashtag sets to switch on, extraTags = extra hashtags, alt = image description. Only given fields change.',
       p: S({ hook: str(''), body: str(''), cta: str(''), tagSets: { type: 'array', items: { type: 'string' } }, extraTags: str(''), alt: str('') }),
@@ -164,23 +152,162 @@ const Chat = (() => {
         return { ok: true, caption: Captions.ai.captionText(p) };
       },
     },
-    set_page_text: {
-      d: 'Change a text on the open page (id from get_current_page). Use \\n for a new line. Keep headlines short.',
-      p: S({ id: str(''), text: str('') }, ['id', 'text']),
-      run: ({ id, text }) => {
-        const e = cur()?.elements.find((x) => x.id === id && x.type === 'text'); if (!e) return { error: 'No text with that id' };
-        e.text = text; commit(); renderAll(); return { ok: true };
-      },
-    },
   };
   const clean = (o) => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v !== undefined && v !== null && v !== ''));
-  const designOut = ({ proj, page }) => ({ campaign: proj.name, page: page.name, size: `${page.w}x${page.h}`, postDate: page.postDate || null, status: page.status || 'todo', theme: page.theme || null, reel: page.reel || null });
+  const designOut = ({ proj, page }) => ({ campaignId: proj.id, pageId: page.id, campaign: proj.name, page: page.name, size: `${page.w}x${page.h}`, postDate: page.postDate || null, status: page.status || 'todo', theme: page.theme || null, reel: page.reel || null });
+
+  /* ---------- design tools (described in js/design-tools.js) ----------
+   * These work on the Design screen exactly like the buttons do: they use the same functions
+   * (newProject, applyTemplate, placePhoto, renderPage, …), so undo, saving and the shared folder
+   * all keep working as usual. */
+  const SIZES = {
+    post: [2160, 2880, 'Instagram post'], square: [1080, 1080, 'Square post'], portrait: [1080, 1350, 'Instagram post (4:5)'], story: [1080, 1920, 'Story'],
+    carousel: [2160, 2880, 'Carousel'], reel: [1080, 1920, 'Reel'], google: [1200, 900, 'Google Business post'], facebook: [1200, 630, 'Facebook post'],
+    a6: [1240, 1748, 'A6 flyer'], a5: [1748, 2480, 'A5 flyer'], a4: [2480, 3508, 'A4 poster'], a3: [3508, 4961, 'A3 poster'],
+  };
+  const r0 = (n) => Math.round(n);
+  const colorOf = (e) => (e.type === 'text' || e.type === 'shape' ? (e.fill?.color || (e.fill?.stops ? 'gradient' : null)) : e.type === 'wave' ? e.fill : null);
+  function elOut(e) {
+    const o = { id: e.id, type: e.type, name: elName(e), x: r0(e.x), y: r0(e.y), w: r0(e.w), h: r0(e.h) };
+    if (e.type === 'text') Object.assign(o, { text: e.text, role: e.role || null, font: e.font, weight: e.weight, size: r0(e.size), align: e.align, color: colorOf(e) });
+    if (e.type === 'image') Object.assign(o, { photo: e.imgId ? (e.imgId.startsWith('__logo') ? 'logo' : e.imgId) : 'EMPTY FRAME' });
+    if (e.type === 'shape') Object.assign(o, { shape: e.shape, color: colorOf(e) });
+    if (e.type === 'wave') Object.assign(o, { side: e.side });
+    return o;
+  }
+  function pageOut() {
+    const p = cur(); if (!p) return { error: 'No page open' };
+    return {
+      campaignId: state.id, campaign: state.name, pageIndex: state.current, pages: state.pages.length, pageId: p.id, page: p.name, width: p.w, height: p.h,
+      slides: p.slices || 1, reel: p.reel || null, background: p.bg, theme: p.theme || null, postDate: p.postDate || null, status: p.status || 'todo',
+      elements: p.elements.map(elOut), caption: Captions.ai.post(p),
+    };
+  }
+  const allTemplates = () => [
+    ...(window.MyTemplates ? MyTemplates.all() : TEMPLATES).map((t) => ({ id: t.id, name: T(t.name), kind: t.custom ? 'mine' : 'page' })),
+    ...CAROUSEL_TEMPLATES.map((t) => ({ id: t.id, name: T(t.name), kind: 'carousel' })),
+    ...REEL_TEMPLATES.map((t) => ({ id: t.id, name: T(t.name), kind: 'reel ' + t.reelPart })),
+  ];
+  function useTemplate(id) {
+    const p = cur();
+    if (p.slices > 1) {
+      const t = CAROUSEL_TEMPLATES.find((x) => x.id === id); if (!t) throw new Error('Use a carousel template (c-…) on a carousel');
+      p.elements = t.build(slideW(p), p.h, p.slices); commit(); renderAll(); return;
+    }
+    const t = findTemplate(id); if (!t || CAROUSEL_TEMPLATES.includes(t)) throw new Error('Unknown template id. Use list_templates.');
+    applyTemplate(t, true);
+  }
+  function setHeadline(text) {
+    const p = cur(); const texts = p.elements.filter((e) => e.type === 'text');
+    const h = texts.find((e) => e.role === 'headline') || texts.sort((a, b) => b.size - a.size)[0];
+    if (!h) return false;
+    h.text = text; if (typeof fitTextToWidth === 'function') fitTextToWidth(h); return true;
+  }
+  const findEl = (id) => { const e = cur()?.elements.find((x) => x.id === id); if (!e) throw new Error('No element with that id on this page. Use get_current_page.'); return e; };
+  function picture(page, max, type = 'image/jpeg') {
+    const k = Math.min(1, max / Math.max(page.w, page.h));
+    const c = document.createElement('canvas'); c.width = Math.round(page.w * k); c.height = Math.round(page.h * k);
+    renderPage(c.getContext('2d'), page, k);
+    return c.toDataURL(type, 0.85);
+  }
+  // Wait until the photos of the page are loaded, so a picture of it isn't missing them
+  async function photosReady() {
+    for (let i = 0; i < 40 && !Projects.imagesReady(cur()); i++) await new Promise((r) => setTimeout(r, 100));
+  }
+  const DESIGN = {
+    list_templates: () => allTemplates(),
+    async new_design(a) {
+      const f = SIZES[a.format]; if (!f) throw new Error('Unknown format');
+      const [w, h, label] = f;
+      await newProject({ w, h, t: label, name: a.name || label, carousel: a.format === 'carousel' ? clamp(a.slides || 4, 2, 10) : undefined, reel: a.format === 'reel', headline: a.headline, postDate: a.postDate });
+      if (a.template) useTemplate(a.template);
+      if (a.headline && a.format !== 'reel') setHeadline(a.headline);
+      if (a.theme) cur().theme = a.theme;
+      commit(); renderAll(); await Projects.saveCurrent();
+      return pageOut();
+    },
+    async open_design({ campaignId, pageId }) {
+      const pr = Projects.entry(campaignId); if (!pr) throw new Error('No design with that campaignId. Use list_designs.');
+      await openPage(campaignId, pageId || pr.pages[0]?.id);
+      return pageOut();
+    },
+    add_page(a) {
+      const f = SIZES[a.format]; if (!f || a.format === 'carousel' || a.format === 'reel') throw new Error('Use a single-page format here');
+      const [w, h, label] = f;
+      if (a.copyCurrent !== false) addPageAsFormat(w, h, `${cur().name} (${T(label)})`);
+      else {
+        const np = Object.assign(newPage(w, h, a.template || 'frame'), { name: T(label), campaignId: cur().campaignId });
+        state.pages.splice(state.current + 1, 0, np); state.current++; selId = null; fitZoomIfSizeChanged(); commit(); renderAll();
+      }
+      return pageOut();
+    },
+    apply_template({ template }) { useTemplate(template); return pageOut(); },
+    get_current_page: () => pageOut(),
+    set_page_text({ id, text }) {
+      const e = findEl(id); if (e.type !== 'text') throw new Error('That element is not a text');
+      e.text = text; commit(); renderAll(); return elOut(e);
+    },
+    add_text(a) {
+      const p = cur(), sw = slideW(p);
+      const e = mkText(a.text, clean({ x: a.x ?? sw * 0.08, y: a.y ?? p.h * 0.1, w: a.w ?? sw * 0.84, size: a.size ?? Math.round(Math.min(sw, p.h) * 0.08), font: a.font, weight: a.weight, align: a.align }));
+      if (a.color) e.fill = { type: 'solid', color: a.color };
+      addElement(e); renderAll(); return elOut(e);
+    },
+    update_element(a) {
+      const e = findEl(a.id);
+      for (const k of ['x', 'y', 'w', 'h', 'size', 'font', 'weight', 'align', 'opacity', 'rot']) if (a[k] !== undefined && a[k] !== null) e[k] = a[k];
+      if (a.color) { if (e.type === 'wave') e.fill = a.color; else e.fill = { type: 'solid', color: a.color }; }
+      commit(); renderAll(); return elOut(e);
+    },
+    delete_element({ id }) {
+      const e = findEl(id); cur().elements = cur().elements.filter((x) => x !== e);
+      if (selId === id) selId = null; commit(); renderAll(); return { deleted: elOut(e) };
+    },
+    set_page_info(a) {
+      const p = cur();
+      if (a.name) p.name = a.name; if (a.background) p.bg = a.background; if (a.postDate !== undefined) p.postDate = a.postDate || null;
+      if (a.status) p.status = a.status; if (a.theme) p.theme = a.theme;
+      commit(); renderAll(); Projects.saveCurrent(); return pageOut();
+    },
+    list_photos: () => ({
+      inbox: window.Inbox ? Inbox.ai.list() : [],
+      inThisDesign: Object.keys(images).filter((id) => !id.startsWith('__')).map((id) => ({ photoId: id, onPage: cur().elements.some((e) => e.imgId === id) })),
+    }),
+    async place_photo(a) {
+      let info;
+      if (a.inboxFile) { info = window.Inbox && await Inbox.ai.use(a.inboxFile); if (!info) throw new Error('No photo with that name in the inbox. Use list_photos.'); }
+      else if (a.photoId) { if (!images[a.photoId]) throw new Error('No photo with that id. Use list_photos.'); const im = getImg(a.photoId) || await loadImage(images[a.photoId]); info = { id: a.photoId, w: im.naturalWidth, h: im.naturalHeight }; }
+      else throw new Error('Give inboxFile or photoId');
+      const target = a.frameId ? findEl(a.frameId) : photoTarget();
+      placePhoto(info, target); renderAll(); await photosReady();
+      return pageOut();
+    },
+    async render_page(a) {
+      await photosReady();
+      const p = cur();
+      return { page: p.name, width: p.w, height: p.h, __image: picture(p, a.maxSize || 1000) };
+    },
+    async export_page() {
+      if (!(window.Shared && Shared.connected())) throw new Error('Exporting needs the shared folder to be connected in the tool.');
+      await photosReady();
+      const p = cur(), scale = exportScale(p, 1);
+      if (!fitsOneCanvas(p, scale)) throw new Error('This page is too big to export from here. Use Export in the tool.');
+      const blob = await pageBlob(p, scale, 'png');
+      const name = `${safeName(state.name)}_${state.current + 1}_${safeName(p.name)}_${Math.round(p.w * scale)}x${Math.round(p.h * scale)}.png`;
+      await Shared.writeFile('Exports', name, blob);
+      p.exported = true; commit();
+      return { saved: `Exports/${name}`, __image: picture(p, 600) };
+    },
+  };
+  for (const d of window.DESIGN_TOOLS || []) TOOLS[d.name] = { d: d.description, p: d.params, run: DESIGN[d.name], image: !!d.image };
+
   const toolList = () => Object.entries(TOOLS).map(([name, t]) => ({ type: 'function', name, description: t.d, parameters: t.p, strict: false }));
 
   const instructions = () => [
     'You are the assistant inside the Optiek Janssen campaign tool. Optiek Janssen is an optician in Geleen (South Limburg, NL): a family business for 70 years, three generations, with eyewear brands you won\'t find elsewhere in the region.',
     'The tool makes social media posts, stories, Reels and flyers in the house style, and has a Planner calendar and a team to-do list. You can read and change those with your tools. Use them instead of telling the user to click around.',
     'Social media copy: Dutch, personal, light, informal "je" form, no advertising speak, at most 1 emoji. Audience mostly 18-35 from Geleen, Sittard and surroundings. Goal: curiosity and eye-test appointments. Website www.optiekjanssen.nl.',
+    'Designs: start with get_current_page (or new_design / list_templates). Positions and sizes are in pixels of the real page. Keep headlines short and in the house style. After changing a design, call render_page once to look at it and fix what looks wrong (text off the page, overlapping, too small).',
     `Today is ${todayS()}. Answer in the language the user writes in (usually Dutch). Keep answers short. After changing something, say in one line what you did.`,
   ].join('\n');
 
@@ -269,9 +396,30 @@ const Chat = (() => {
     let out;
     progress(/^(get|list)_/.test(name) ? 'Looking in the tool…' : 'Making the change…');
     try { const t = TOOLS[name]; if (!t) throw new Error('Unknown tool'); out = await t.run(args || {}); } catch (e) { out = { error: e.message }; }
-    if (!/^(get|list)_/.test(name)) action(name, out);
+    if (out && out.__image) { // a picture of the page: show it in the chat instead of sending it back
+      const img = el('img', { class: 'chatimg', src: out.__image, alt: '' }); log.append(img); log.scrollTop = log.scrollHeight;
+      if (!noToolImages) pendingImages.push(out.__image); // and send it to the AI too, so it can check its own work
+      out = Object.assign({}, out, { __image: undefined, note: noToolImages ? 'The picture is shown to the user in the chat.' : 'The picture is shown to the user in the chat, and attached for you after the tool results.' });
+    }
+    if (!/^(get|list|render)_/.test(name)) action(name, out);
     progress('Thinking…');
     return out;
+  }
+  // Used by the ChatGPT bridge below: same tools, but the picture goes back to ChatGPT
+  async function runForBridge(name, args) {
+    const t = TOOLS[name]; if (!t) return { error: `Unknown tool ${name}` };
+    try { return await t.run(args || {}); } catch (e) { return { error: e.message }; }
+  }
+  // Pictures made by render_page / export_page are sent to the AI as an extra image after the tool
+  // results, so it can look at the design and fix things. If a model refuses that, we retry once
+  // without pictures and stop sending them for the rest of the session.
+  let pendingImages = [], noToolImages = false;
+  const takeImages = () => { const x = pendingImages; pendingImages = []; return x; };
+  async function retryWithoutImages(go, strip) {
+    try { return await go(); } catch (e) {
+      if (noToolImages || !/image|inline|part|content/i.test(e.message)) throw e;
+      noToolImages = true; strip(); return go();
+    }
   }
   const tooMany = () => new Error(T('The assistant took too many steps and stopped. Try a smaller question.'));
 
@@ -298,7 +446,8 @@ const Chat = (() => {
     for (let round = 0; round < 10; round++) {
       const body = { model, instructions: instructions(), input: items, tools: toolList(), previous_response_id: lastId || undefined };
       const think = quickThinking('openai'); if (think) body.reasoning = think;
-      const res = await retryWithoutThinking(() => openai('/responses', body), () => delete body.reasoning);
+      const res = await retryWithoutImages(() => retryWithoutThinking(() => openai('/responses', body), () => delete body.reasoning),
+        () => { body.input = body.input.filter((i) => !i.toolPicture); body.input.forEach((i) => delete i.toolPicture); });
       lastId = res.id;
       const calls = res.output.filter((o) => o.type === 'function_call');
       const said = res.output.filter((o) => o.type === 'message').flatMap((m) => m.content).filter((c) => c.type === 'output_text').map((c) => c.text).join('\n').trim();
@@ -306,6 +455,9 @@ const Chat = (() => {
       if (said) bubble('ai', said);
       items = [];
       for (const c of calls) items.push({ type: 'function_call_output', call_id: c.call_id, output: JSON.stringify(await runTool(c.name, JSON.parse(c.arguments || '{}'))) });
+      const pics = takeImages();
+      if (pics.length) items.push({ role: 'user', toolPicture: true, content: [{ type: 'input_text', text: 'Picture of the page from render_page/export_page:' }, ...pics.map((u) => ({ type: 'input_image', image_url: u }))] });
+      items = items.map(({ toolPicture, ...i }) => (toolPicture ? Object.defineProperty(i, 'toolPicture', { value: true, enumerable: false }) : i));
     }
     throw tooMany();
   }
@@ -316,7 +468,8 @@ const Chat = (() => {
     for (let round = 0; round < 10; round++) {
       const body = { systemInstruction: { parts: [{ text: instructions() }] }, contents, tools: [{ functionDeclarations: geminiTools() }] };
       const think = quickThinking('gemini'); if (think) body.generationConfig = { thinkingConfig: think };
-      const res = await retryWithoutThinking(() => gemini(`/models/${encodeURIComponent(model)}:generateContent`, body), () => delete body.generationConfig);
+      const res = await retryWithoutImages(() => retryWithoutThinking(() => gemini(`/models/${encodeURIComponent(model)}:generateContent`, body), () => delete body.generationConfig),
+        () => { for (const c of contents) if (c.parts.some((p) => p.functionResponse)) c.parts = c.parts.filter((p) => !p.inlineData); });
       const cand = res.candidates?.[0];
       if (!cand?.content?.parts) throw new Error(T('Gemini gave no answer.') + ` (${res.promptFeedback?.blockReason || cand?.finishReason || '?'})`);
       contents.push(cand.content); // kept exactly as it came, including Gemini's hidden "thought signatures"
@@ -326,6 +479,7 @@ const Chat = (() => {
       if (said) bubble('ai', said);
       const answers = [];
       for (const c of calls) answers.push({ functionResponse: Object.assign({ name: c.name, response: { result: await runTool(c.name, c.args) } }, c.id ? { id: c.id } : {}) });
+      for (const u of takeImages()) answers.push({ inlineData: { mimeType: u.slice(5, u.indexOf(';')), data: u.split(',')[1] } });
       contents.push({ role: 'user', parts: answers });
     }
     throw tooMany();
@@ -335,6 +489,7 @@ const Chat = (() => {
     const fix = (sch) => {
       if (!sch || typeof sch !== 'object') return sch;
       const { additionalProperties, ...r } = sch;
+      if (r.enum && r.type !== 'string') delete r.enum; // Gemini only accepts lists of choices for text
       if (r.properties) r.properties = Object.fromEntries(Object.entries(r.properties).map(([k, v]) => [k, fix(v)]));
       if (r.items) r.items = fix(r.items);
       if (r.required && !r.required.length) delete r.required;
@@ -351,7 +506,7 @@ const Chat = (() => {
   }
 
   /* ---------- the panel ---------- */
-  const NICE = { add_campaign: 'Added to the planner', add_reel: 'Reel planned', update_plan_item: 'Planner item changed', delete_plan_item: 'Removed from the planner', add_todo: 'Added to the to-do list', update_todo: 'To-do changed', save_hashtag_set: 'Hashtag set saved', set_caption: 'Caption filled in', set_page_text: 'Text on the page changed' };
+  const NICE = { new_design: 'New design made', open_design: 'Design opened', add_page: 'Page added', apply_template: 'Template applied', add_text: 'Text added', update_element: 'Element changed', delete_element: 'Element removed', set_page_info: 'Page changed', place_photo: 'Photo placed', export_page: 'Exported to the shared folder', add_campaign: 'Added to the planner', add_reel: 'Reel planned', update_plan_item: 'Planner item changed', delete_plan_item: 'Removed from the planner', add_todo: 'Added to the to-do list', update_todo: 'To-do changed', save_hashtag_set: 'Hashtag set saved', set_caption: 'Caption filled in', set_page_text: 'Text on the page changed' };
   function action(name, out) {
     const label = out?.error ? `${T('Could not do it')}: ${out.error}` : `✓ ${T(NICE[name] || name)}${out?.title ? `: ${out.title}` : ''}`;
     const b = bubble('act', label); b.setAttribute('data-noi18n', '');
@@ -399,7 +554,7 @@ const Chat = (() => {
           el('label', { class: 'chk', title: 'Sends a picture of the open page with your message, so the AI can see the design' }, seePage, ' ', T('Let the AI see this page')),
           el('button', { class: 'primary chatsend', onclick: sendOrStop }, 'Send'))),
     );
-    bubble('ai', T('Hi! I can plan campaigns and Reels, fill in captions, change texts on the open page and keep the to-do list. What do you need?'));
+    bubble('ai', T('Hi! I can make and change designs (templates, texts, photos from the inbox, export), plan campaigns and Reels, write captions and keep the to-do list. What do you need?'));
   }
   const STEPS = {
     openai: {
@@ -484,6 +639,7 @@ const Chat = (() => {
    *   it's in the shared folder, the switch is the same on every computer. */
   const AI_FILE = 'ai-settings.json';
   let chatOn = false, chatgptOn = null; // null = not known yet
+  let bridge = 'off'; // design bridge to the helper: off | searching | connected | nohelper
   try { chatOn = localStorage.getItem('oj-ai-chat') === '1'; } catch (_) { /* */ }
   document.body.classList.toggle('ai-chat', chatOn);
   function setChat(on) {
@@ -513,10 +669,51 @@ const Chat = (() => {
       chatOn ? el('button', { class: 'block', onclick: () => { document.getElementById('settingsMenu')?.classList.add('hidden'); renderSettings(true); } }, `${T('Choose AI and API key…')} (${PROVIDERS[provider].name})`) : null,
       el('label', { class: 'chk' }, c2, ' ', T('ChatGPT connection (MCP)')),
       el('p', { class: 'hint' }, shared ? 'Lets ChatGPT read and change the planner through the helper in the mcp-server folder. Applies to every computer.' : 'Needs the shared folder (above). See mcp-server/README.md.'),
+      chatgptOn && shared ? el('p', { class: 'hint' }, bridge === 'connected' ? '● Design tools: connected to the helper on this computer. ChatGPT can design here while the tool is open.' : '○ Design tools: no helper running on this computer. Planning still works; designing needs the tool open on the computer that runs the helper.') : null,
     );
   }
   renderMenu();
   document.getElementById('btnSettings')?.addEventListener('click', () => refreshMenu());
+
+  /* ---------- the bridge: ChatGPT / Claude working in the Design screen ----------
+   * Designing needs the real editor (templates, fonts, photos, drawing), and that only exists here
+   * in the browser. So the helper (mcp-server) doesn't design by itself: it passes design requests
+   * to this page. This page asks the helper "anything for me?" over and over (it waits up to 25
+   * seconds for an answer each time, so it's almost instant without using much). When ChatGPT calls
+   * a design tool, the helper answers with that job; this page runs it with the same functions as
+   * the buttons and sends the result (and a picture, if asked) back.
+   *
+   * Where to find the helper: it writes mcp-bridge.json (port + a password) into the shared folder
+   * when it starts. The page then talks to http://localhost:<port>, i.e. only to the helper on this
+   * same computer. On other computers there's no helper, so it quietly checks again later. */
+  const setBridge = (v) => { if (bridge !== v) { bridge = v; renderMenu(); } };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function bridgeLoop() {
+    for (;;) {
+      try {
+        if (!sharedOn()) { setBridge('off'); await wait(5000); continue; }
+        const s = await Shared.readSetting(AI_FILE).catch(() => null); chatgptOn = !!s?.chatgpt;
+        if (!chatgptOn) { setBridge('off'); await wait(5000); continue; }
+        const cfg = await Shared.readSetting('mcp-bridge.json').catch(() => null);
+        if (!cfg?.port || !cfg?.token) { setBridge('nohelper'); await wait(15000); continue; }
+        if (bridge === 'off') setBridge('searching');
+        const base = `http://localhost:${cfg.port}/bridge/${cfg.token}`;
+        const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 35000);
+        let r; try { r = await fetch(`${base}/next`, { cache: 'no-store', signal: ctl.signal }); } finally { clearTimeout(t); }
+        if (r.status === 204) { setBridge('connected'); continue; }
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        setBridge('connected');
+        const job = await r.json();
+        const out = await runForBridge(job.name, job.args);
+        if (!/^(get|list|render)_/.test(job.name) && !out?.error) toast(`ChatGPT: ${T(NICE[job.name] || job.name)}`);
+        // text/plain keeps this a "simple" request, so the browser doesn't need to ask permission first
+        await fetch(`${base}/result`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ id: job.id, result: out }) });
+      } catch (_) {
+        setBridge('nohelper'); await wait(15000);
+      }
+    }
+  }
+  setTimeout(bridgeLoop, 3000);
 
   return { toggle, send, renderMenu };
 })();

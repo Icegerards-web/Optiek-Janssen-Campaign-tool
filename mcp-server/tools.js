@@ -6,6 +6,7 @@
  * answers with the result as text. The descriptions below are therefore written for the AI.
  */
 import { z } from 'zod';
+import { createRequire } from 'node:module';
 import { BRAND, CHANNELS, STATUSES, THEMES, today, addDays, isDate } from './store.js';
 
 const date = z.string().refine(isDate, 'Use the form YYYY-MM-DD');
@@ -23,7 +24,31 @@ const DELETE = { readOnlyHint: false, destructiveHint: true, openWorldHint: fals
 
 const OFF = 'The ChatGPT connection is switched off in the campaign tool. To switch it on: open the tool, ☰ menu → AI → tick "ChatGPT connection (MCP)". Tell the user this; do not retry.';
 
-export function registerTools(server, store) {
+// The design tools are described once, in the tool's own js/design-tools.js (the chat window in the
+// tool uses the same list). Their inputs are written as "JSON Schema"; this turns them into the zod
+// format the MCP library wants.
+function toZod(s) {
+  let z0;
+  if (s.enum) z0 = z.enum(s.enum.map(String));
+  else if (s.type === 'string') z0 = z.string();
+  else if (s.type === 'integer') { z0 = z.number().int(); if (s.minimum != null) z0 = z0.min(s.minimum); if (s.maximum != null) z0 = z0.max(s.maximum); }
+  else if (s.type === 'number') z0 = z.number();
+  else if (s.type === 'boolean') z0 = z.boolean();
+  else if (s.type === 'array') z0 = z.array(toZod(s.items || {}));
+  else if (s.type === 'object') z0 = z.object(shape(s));
+  else z0 = z.any();
+  if (s.enum && s.type === 'integer') z0 = z.union(s.enum.map((v) => z.literal(v)));
+  return s.description ? z0.describe(s.description) : z0;
+}
+function shape(s) {
+  const req = new Set(s.required || []);
+  return Object.fromEntries(Object.entries(s.properties || {}).map(([k, v]) => [k, req.has(k) ? toZod(v) : toZod(v).optional()]));
+}
+let DESIGN_TOOLS = [];
+try { DESIGN_TOOLS = createRequire(import.meta.url)('../js/design-tools.js'); } catch (e) { console.error('Design tools not found (keep mcp-server inside the tool folder):', e.message); }
+export { DESIGN_TOOLS };
+
+export function registerTools(server, store, bridge) {
   const wrap = (fn) => async (args) => {
     try {
       if (!(await store.allowed())) return fail(new Error(OFF));
@@ -138,4 +163,29 @@ export function registerTools(server, store) {
     inputSchema: { id: z.string().optional(), name: z.string().max(40).optional(), tags: z.string().max(500).optional() },
     annotations: WRITE,
   }, wrap((a) => store.saveHashtagSet(a)));
+
+  // Design tools: passed on to the open tool in the browser through the bridge
+  for (const d of DESIGN_TOOLS) {
+    const readOnly = /^(get|list|render)_/.test(d.name);
+    server.registerTool(d.name, {
+      title: d.name.replace(/_/g, ' '),
+      description: d.description + ' (Works while the campaign tool is open on the computer that runs the helper.)',
+      inputSchema: shape(d.params),
+      annotations: readOnly ? READ : d.name === 'delete_element' ? DELETE : WRITE,
+    }, async (args) => {
+      try {
+        if (!(await store.allowed())) return fail(new Error(OFF));
+        if (!bridge) throw new Error('Design tools are not available in this mode.');
+        const out = await bridge.call(d.name, args);
+        if (out && out.error) return fail(new Error(out.error));
+        const { __image, ...rest } = out && !Array.isArray(out) ? out : { list: out };
+        const data = Array.isArray(out) ? out : rest;
+        const content = [];
+        const m = typeof __image === 'string' && __image.match(/^data:(image\/[a-z]+);base64,(.+)$/);
+        if (m) content.push({ type: 'image', mimeType: m[1], data: m[2] });
+        content.push({ type: 'text', text: JSON.stringify(data, null, 1) });
+        return { content };
+      } catch (e) { return fail(e); }
+    });
+  }
 }

@@ -238,7 +238,7 @@ export class Store {
         if (from && pg.postDate < from) continue;
         if (to && pg.postDate > to) continue;
         out.push({
-          campaign: m.name, campaignId: m.id, page: pg.name, size: `${pg.w}x${pg.h}`, slides: pg.slices || 1,
+          campaign: m.name, campaignId: m.id, pageId: pg.id, page: pg.name, size: `${pg.w}x${pg.h}`, slides: pg.slices || 1,
           postDate: pg.postDate || null, status: pg.status || 'todo', theme: pg.theme || null, reel: pg.reel || null, planItemId: pg.campaignId || null,
         });
       }
