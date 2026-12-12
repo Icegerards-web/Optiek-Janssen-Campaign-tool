@@ -188,6 +188,17 @@ const Captions = (() => {
     wrap.append(el('p', { class: 'hint' }, 'With a shared folder, colleagues get the same sets.'));
     return wrap;
   }
-  return { init, render, fullText, captionText, exportShared, importShared, sharedText, aiInstruction, parseAnswer };
+  // for the AI assistant (js/chat.js)
+  const ai = {
+    sets: () => sets.map(({ id, name, tags }) => ({ id, name, tags })),
+    saveSet(o) {
+      let s = o.id && sets.find((x) => x.id === o.id);
+      if (!s) { s = { id: o.id || uid('hs'), name: T('New set'), tags: '#' }; sets.push(s); }
+      if (o.name !== undefined) s.name = o.name; if (o.tags !== undefined) s.tags = o.tags;
+      s.updated = Date.now(); persist(); return { id: s.id, name: s.name, tags: s.tags };
+    },
+    post, captionText, headlineOf, CTAS, LOCATION,
+  };
+  return { ai, init, render, fullText, captionText, exportShared, importShared, sharedText, aiInstruction, parseAnswer };
 })();
 window.Captions = Captions;

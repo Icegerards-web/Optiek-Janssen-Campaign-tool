@@ -11,6 +11,7 @@
  *   planner.json               the campaign plan and the to-do list from the Planner
  *   captions.json              saved hashtag sets (Caption panel)
  *   inbox-used.json            which photos from the "Foto's" folder have been used
+ *   ai-settings.json           whether ChatGPT may use the tool (the switch in ☰ menu → AI)
  *   Foto's/                    the photo inbox: photos saved here from a phone show up in the tool
  *
  * OneDrive (or Drive/Dropbox) copies those files to your other computers. Every 20 seconds, and
@@ -278,6 +279,9 @@ const Shared = (() => {
 
   window.addEventListener('focus', () => { if (dir) sync(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && dir) sync(); });
-  return { init, choose, reconnect, disconnect, sync, soon, removed, connected, render, _setDir: (h) => connect(h) };
+  // Small settings files in the shared folder (used for the ChatGPT on/off switch, see js/chat.js)
+  const readSetting = async (name) => (dir ? readJSON(name) : null);
+  const writeSetting = async (name, data) => { if (!dir) throw new Error('No shared folder'); await writeText(name, JSON.stringify(data)); };
+  return { init, choose, reconnect, disconnect, sync, soon, removed, connected, render, readSetting, writeSetting, _setDir: (h) => connect(h) };
 })();
 window.Shared = Shared;

@@ -1,0 +1,19 @@
+{
+  "name": "optiek-janssen-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lets ChatGPT (or Claude) read and change the Optiek Janssen campaign planner through the shared folder.",
+  "type": "module",
+  "main": "server.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  }
+}
